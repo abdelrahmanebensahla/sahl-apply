@@ -1,0 +1,15 @@
+{% extends "web/_base.html" %}
+{% block body %}
+<p class="mono">{{ brand }} · your answers</p>
+<h1>Your answers and authorization</h1>
+<p>Everything we put on an application comes from your resume or this form. If a form asks something that isn't here, we ask you first.</p>
+<form class="card" method="post" style="max-width:720px">
+{% for key, label, required in fields %}
+  <label for="{{ key }}">{{ label }}{% if required %} *{% endif %}</label>
+  {% if key in ("anything_else", "eeo", "exclude_companies") %}<textarea id="{{ key }}" name="{{ key }}" rows="3"></textarea>
+  {% else %}<input id="{{ key }}" name="{{ key }}" {% if required %}required{% endif %} {% if key == "full_name" %}value="{{ person.name }}"{% endif %}>{% endif %}
+{% endfor %}
+  <label class="check" style="margin-top:24px"><input type="checkbox" name="authorize" value="yes" required>{{ authorization }}</label>
+  <button type="submit">Save and authorize</button>
+</form>
+{% endblock %}

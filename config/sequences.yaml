@@ -1,0 +1,65 @@
+# Automated email sequences. Each step goes `after_hours` after the person entered the sequence.
+# marketing: true steps go only to people who opted in, carry the unsubscribe link and postal address,
+# and stop for good once the person unsubscribes. exit_if ends the sequence early.
+# Predicates: is_client, intake_incomplete, no_package_since_start, has_interview, unsubscribed.
+
+sequences:
+  lead_nurture:            # starts when the free report is emailed
+    exit_if: [is_client, unsubscribed]
+    steps:
+      - template: nurture_how_it_works
+        after_hours: 48
+        marketing: true
+      - template: nurture_pilot_offer
+        after_hours: 120
+        marketing: true
+      - template: nurture_what_you_approve
+        after_hours: 216
+        marketing: true
+      - template: nurture_last_note
+        after_hours: 336
+        marketing: true
+
+  client_onboarding:       # starts when a package is paid
+    exit_if: []
+    steps:
+      - template: client_welcome
+        after_hours: 0
+        marketing: false
+      - template: client_intake_reminder
+        after_hours: 48
+        marketing: false
+        only_if: intake_incomplete
+      - template: client_intake_reminder
+        after_hours: 120
+        marketing: false
+        only_if: intake_incomplete
+
+  referral_ask:            # starts when a client reports their first interview
+    exit_if: [unsubscribed]
+    steps:
+      - template: referral_ask
+        after_hours: 24
+        marketing: true
+
+  winback:                 # starts when a client's sends run out
+    exit_if: [unsubscribed]
+    steps:
+      - template: winback_topup
+        after_hours: 72
+        marketing: true
+        only_if: no_package_since_start
+      - template: winback_last
+        after_hours: 336
+        marketing: true
+        only_if: no_package_since_start
+
+  partner_outreach:        # student orgs, career coaches, bootcamps you add by hand (seller partner add)
+    exit_if: [unsubscribed]
+    steps:
+      - template: partner_intro
+        after_hours: 0
+        marketing: true
+      - template: partner_follow_up
+        after_hours: 120
+        marketing: true

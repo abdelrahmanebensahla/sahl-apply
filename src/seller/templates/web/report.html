@@ -1,0 +1,17 @@
+{% extends "web/_base.html" %}
+{% block title %}Your top jobs · {{ brand }}{% endblock %}
+{% block body %}
+<p class="mono">{{ brand }} · job report for {{ person.name or person.email }}</p>
+<h1>Your top {{ matches|length }} jobs</h1>
+<p>Each job is scored 1 to 5 for how well it fits your resume and goals. Only 4s and 5s with no hard blocker are listed, one per company. "To add" lists what the posting asks for that your resume doesn't show. Add it only if it's true.</p>
+<table>
+<tr><th>#</th><th>Job</th><th>Score</th><th>Your resume shows</th><th>To add, if true</th></tr>
+{% for m in matches %}
+<tr><td>{{ loop.index }}</td><td><a href="{{ m.url }}" rel="noopener">{{ m.title }}</a><br><span class="mono">{{ m.company }} · {{ m.location }}</span></td>
+<td>{{ m.score }}</td><td>{{ m.matched|join(", ") }}</td><td>{{ m.missing|join(", ") }}</td></tr>
+{% endfor %}
+</table>
+<h2 style="margin-top:48px">Want us to apply for you?</h2>
+<p>We tailor your resume to each job, fill the employer's form, and send only the jobs you approve. You pay only for confirmed applications.
+{% if links.pilot %}<a href="{{ links.pilot }}">50 applications for $79</a>.{% endif %}</p>
+{% endblock %}

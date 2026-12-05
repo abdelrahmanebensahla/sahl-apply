@@ -1,0 +1,11 @@
+Subject: You approve every job
+<p>Hi {{ first }},</p>
+<p>A common worry about application services is that they spray your name across hundreds of jobs. We don't:</p>
+<ul>
+<li>Only jobs scored 4 or 5 for you, and you see the list first.</li>
+<li>At most 2 applications to any one company a month.</li>
+<li>Nothing on a form that you didn't tell us.</li>
+</ul>
+{% if stats.enough %}<p>So far: {{ stats.sends }} confirmed applications, {{ stats.interviews }} interview requests ({{ stats.per_100 }} per 100).</p>{% endif %}
+<p>Reply to this email with any question. A person reads it.</p>
+<p>{{ brand }}</p>

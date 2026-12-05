@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ brand }}{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#16140f;--paper:#f3efe6;--rule:#d8d1c2;--signal:#c2410c;--muted:#6b6457}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+a{color:var(--signal)}main{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-.01em;margin:0 0 .4em}
+h1{font-size:clamp(40px,6vw,72px);line-height:1.02}h2{font-size:30px}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.grid{display:grid;grid-template-columns:7fr 5fr;gap:56px;align-items:start}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+form.card{background:#fffdf8;border:1px solid var(--ink);border-radius:3px;padding:28px;box-shadow:8px 8px 0 var(--ink)}
+label{display:block;font-weight:500;margin:14px 0 4px}input,textarea,select{width:100%;padding:10px 12px;border:1px solid var(--rule);border-radius:3px;font:inherit;background:#fff}
+input[type=checkbox]{width:auto;margin-right:8px}.check{display:flex;align-items:flex-start;font-weight:400;font-size:15px}
+button{margin-top:20px;width:100%;padding:14px;background:var(--ink);color:var(--paper);border:0;border-radius:3px;font:500 17px "IBM Plex Sans";cursor:pointer;transition:transform .15s}
+button:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--signal)}
+.steps{counter-reset:s;list-style:none;padding:0;border-top:1px solid var(--ink)}.steps li{counter-increment:s;padding:16px 0 16px 56px;border-bottom:1px solid var(--rule);position:relative}
+.steps li:before{content:"0" counter(s);position:absolute;left:0;top:14px;font:600 24px Fraunces;color:var(--signal)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+.price{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--ink)}.price div{padding:20px;border-right:1px solid var(--ink)}.price div:last-child{border:0}
+@media(max-width:700px){.price{grid-template-columns:1fr}.price div{border-right:0;border-bottom:1px solid var(--ink)}}
+.big{font:600 40px Fraunces}.hp{position:absolute;left:-9999px}
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}.reveal>*{animation:up .6s both}.reveal>*:nth-child(2){animation-delay:.08s}.reveal>*:nth-child(3){animation-delay:.16s}
+</style>
+</head>
+<body><main>{% block body %}{% endblock %}</main></body>
+</html>

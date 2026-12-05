@@ -1,0 +1,7 @@
+Subject: Welcome, one form and we start
+<p>Hi {{ first }},</p>
+<p>Thanks, your {{ bought }} applications are ready to use. Before we send anything, fill in one form: <a href="{{ intake_url }}">your answers and authorization</a> (about 15 minutes).</p>
+<p>It covers what application forms ask that resumes don't: work authorization, start date, salary floor and companies to skip. Everything we put on a form comes from your resume or this form.</p>
+<p>Your first shortlist comes within 2 business days of the form.</p>
+<p>{% if referral_code %}Your referral code is <b>{{ referral_code }}</b>: a friend who signs up with it and you each get 15 free applications.{% endif %}</p>
+<p>{{ brand }}</p>

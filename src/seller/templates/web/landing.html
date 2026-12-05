@@ -1,0 +1,43 @@
+{% extends "web/_base.html" %}
+{% block body %}
+<p class="mono">{{ brand }} · for new grads and early-career job seekers</p>
+<div class="grid">
+  <section class="reveal">
+    <h1>Fewer applications.<br>Better ones.<br>Sent for you.</h1>
+    <p>We find open jobs that fit your resume, tailor your resume to each one, and submit only the ones you approve on the employer's own form. You pay only for applications the employer confirms.</p>
+    <p>Start free: send your resume and get the <b>25 open jobs that fit you best</b>, with the keywords each one wants that your resume doesn't show yet.</p>
+    {% if stats.enough %}<p class="mono">So far: {{ stats.sends }} confirmed applications · {{ stats.interviews }} interview requests</p>{% endif %}
+  </section>
+  <form class="card" method="post" action="/report" enctype="multipart/form-data">
+    <h3>Get your free job report</h3>
+    <label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email">
+    <label for="name">First name</label><input id="name" name="name" autocomplete="given-name">
+    <label for="target_role">Role you want</label><input id="target_role" name="target_role" required placeholder="e.g. Junior data analyst">
+    <label for="location">Where (city or remote)</label><input id="location" name="location">
+    <label for="cv">Resume (PDF, DOCX or TXT, under 5 MB)</label><input id="cv" name="cv" type="file" accept=".pdf,.docx,.txt,.md" required>
+    <label for="source">How did you hear about us?</label>
+    <select id="source" name="source"><option value="">Choose one</option><option>linkedin</option><option>reddit</option><option>discord</option><option>campus</option><option>friend</option><option>ad</option><option>other</option></select>
+    <input type="hidden" name="referral" value="{{ referral }}">
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <label class="check"><input type="checkbox" name="consent" value="yes">Send me a few follow-up emails about the service (optional, unsubscribe any time).</label>
+    <button type="submit">Send me my 25 jobs</button>
+    <p class="mono" style="margin-top:12px">Nothing is sent to employers. Your resume is used only for your report.</p>
+  </form>
+</div>
+
+<h2 style="margin-top:72px">How it works when you hire us</h2>
+<ol class="steps">
+  <li>Every week you get a shortlist of jobs scored 4 or 5 out of 5 for you. Untick any you don't want.</li>
+  <li>Your resume is tailored to each posting's wording. Drafts that add a skill, number or title you don't have are rejected automatically.</li>
+  <li>We fill the employer's own form and check it before it's sent. Anything you haven't told us, we ask you. We never guess.</li>
+  <li>You get a screenshot of every confirmation and a short note you can send the recruiter.</li>
+</ol>
+
+<h2 style="margin-top:56px">Pricing</h2>
+<div class="price">
+  <div><p class="mono">Pilot</p><p class="big">$79</p><p>50 confirmed applications</p>{% if links.pilot %}<a href="{{ links.pilot }}">Buy</a>{% endif %}</div>
+  <div><p class="mono">Standard</p><p class="big">$199</p><p>150 confirmed applications, plus 50 free if 150 bring no interview request in 45 days</p>{% if links.standard %}<a href="{{ links.standard }}">Buy</a>{% endif %}</div>
+  <div><p class="mono">Top-up</p><p class="big">$69</p><p>50 more, for returning clients</p>{% if links.topup %}<a href="{{ links.topup }}">Buy</a>{% endif %}</div>
+</div>
+<p>Applications blocked by a captcha or an unanswered question aren't counted. Unused applications are refunded in full within 60 days. No interview or job is promised.</p>
+{% endblock %}

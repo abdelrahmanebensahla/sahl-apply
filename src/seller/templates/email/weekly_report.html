@@ -1,0 +1,10 @@
+Subject: Your week: {{ sends|length }} applications confirmed
+<p>Hi {{ first }},</p>
+{% if sends %}<p>Confirmed this week:</p>
+<table cellpadding="6" style="border-collapse:collapse;font:14px Arial,sans-serif">
+<tr><th align="left">Company</th><th align="left">Role</th><th align="left">Sent</th></tr>
+{% for s in sends %}<tr><td>{{ s.company }}</td><td>{{ s.role }}</td><td>{{ s.sent_at[:10] }}</td></tr>
+{% endfor %}</table>{% else %}<p>No applications were confirmed this week. If that's unexpected, reply and we'll look into it.</p>{% endif %}
+<p>Used {{ used }} of {{ bought }}. {{ remaining }} left.</p>
+<p>Got an interview request? Reply with the company name so we can track it (it also counts toward the make-good).</p>
+<p>{{ brand }}</p>
