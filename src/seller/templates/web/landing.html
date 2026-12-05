@@ -16,7 +16,7 @@
     <label for="location">Where (city or remote)</label><input id="location" name="location">
     <label for="cv">Resume (PDF, DOCX or TXT, under 5 MB)</label><input id="cv" name="cv" type="file" accept=".pdf,.docx,.txt,.md" required>
     <label for="source">How did you hear about us?</label>
-    <select id="source" name="source"><option value="">Choose one</option><option>linkedin</option><option>reddit</option><option>discord</option><option>campus</option><option>friend</option><option>ad</option><option>other</option></select>
+    <select id="source" name="source"><option value="">Choose one</option><option>linkedin</option><option>reddit</option><option>discord</option><option>campus</option><option>friend</option><option>ad</option><option value="hn"{% if src == "hn" %} selected{% endif %}>hacker news</option><option>other</option></select>
     <input type="hidden" name="referral" value="{{ referral }}">
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <label class="check"><input type="checkbox" name="consent" value="yes">Send me a few follow-up emails about the service (optional, unsubscribe any time).</label>

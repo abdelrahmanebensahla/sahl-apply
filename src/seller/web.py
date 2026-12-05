@@ -61,7 +61,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def landing(request: Request) -> HTMLResponse:
-        return page("landing", referral=request.cookies.get("ref", ""), stats=sequences.track_record(conn()))
+        return page("landing", referral=request.cookies.get("ref", ""), stats=sequences.track_record(conn()),
+                    src=request.query_params.get("src", "")[:20])
 
     @app.get("/r/{code}")
     def referral(code: str) -> RedirectResponse:
@@ -89,6 +90,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             referred_by=code if REFERRAL.match(code) else "",
             **({"consent_marketing": 1, "consent_at": store.now()} if consent else {}),
         )
+        # A prospect we wrote to cold is now a lead who asked: the cold sequence ends at the next tick.
+        db.execute("UPDATE people SET kind = 'lead' WHERE id = ? AND kind = 'prospect'", (person["id"],))
         path = save_cv(person["id"], Path(cv.filename).suffix.lower(), body)
         db.execute("UPDATE people SET cv_path = ? WHERE id = ?", (str(path), person["id"]))
         store.log(db, "report_requested", person["id"], target_role)

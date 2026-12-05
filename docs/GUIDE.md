@@ -1,7 +1,7 @@
 # How to use sahl-apply
 
-Once it's set up, the pipeline runs itself. You spend about 2 to 3 hours a week on it: replies, social posts by
-hand, and a 10-minute digest. Part 1 is a one-time setup of about 2 hours. Part 2 is your week.
+Once it's set up, the pipeline runs itself. You spend about 2 to 3 hours a week on it: replies, posting the drafted
+forum answers it emails you, and a 10-minute digest. Part 1 is a one-time setup of about 2 hours. Part 2 is your week.
 
 ## What runs on its own
 
@@ -19,8 +19,11 @@ hand, and a 10-minute digest. Part 1 is a one-time setup of about 2 hours. Part 
 | Billing | Only "sent and confirmed" counts. Low-balance email at 80%, win-back emails when it runs out. |
 | Weekly client report | Every Monday, with a link to report an interview |
 | Interview reported | Counted, and the referral ask goes out |
-| Social posts | Drafted every Friday and queued in Buffer for Tuesday and Thursday |
-| Partner emails | Intro plus one follow-up to each contact you add |
+| Prospects | Daily, `seller outreach` reads HN's monthly "Who wants to be hired?" thread and keeps early-career, US-based posters who left an email |
+| Cold email | Intro plus one follow-up 4 days later to each prospect and partner, from a separate mailbox, at most `COLD_DAILY_CAP` (20) a day. Stops when they unsubscribe or ask for the report. |
+| Threads to answer | Daily, HN comments about the new-grad job search are scored, Claude drafts a reply for the best 8, and you get one email to post them by hand |
+| Partner emails | Import a CSV once; a few contacts start each day, intro plus one follow-up |
+| Social posts | Drafted every Friday to a CSV (Buffer queueing is off; `seller content --queue` turns it back on) |
 | Your digest | Every Monday: leads, sales, sends, failures, anyone stuck, and 5 random sends to spot-check |
 
 ## Part 1: one-time setup (about 2 hours)
@@ -41,7 +44,7 @@ git clone https://github.com/abdelrahmanebensahla/sahl-apply
 cd sahl-apply
 python -m venv .venv; .venv\Scripts\Activate.ps1
 pip install -e .[dev]
-pytest                      # 18 passed
+pytest                      # 27 passed
 copy .env.example .env; notepad .env
 ```
 
@@ -52,7 +55,8 @@ copy .env.example .env; notepad .env
 - `ANTHROPIC_API_KEY`: the key the applier uses for scoring and forms.
 - `RESEND_API_KEY` and `FROM_EMAIL`: leave the key blank for a first dry run, and emails go to `data\outbox\` as files.
 - `STRIPE_LINK_*` and `STRIPE_WEBHOOK_SECRET`: see step 5.
-- `BUFFER_API_KEY` (Buffer, then Settings, then API) and `BUFFER_CHANNEL_IDS` (your LinkedIn and X channel ids). Claude can look these up for you through Buffer.
+- `COLD_SMTP_HOST`, `COLD_SMTP_USER`, `COLD_SMTP_PASSWORD`, `COLD_FROM_EMAIL`: the cold-email mailbox (step 5). Leave the host empty and cold mail goes to `data\outbox\` for you to read first.
+- `ANTHROPIC_API_KEY` also drafts the forum replies. Without it you still get the list of threads, with no drafts.
 
 **4. A web address.** Install Cloudflare Tunnel (`winget install Cloudflare.cloudflared`), then:
 
@@ -68,7 +72,8 @@ site at startup with a scheduled task: `uvicorn seller.web:app --port 8000`.
 
 **5. Email and payments.**
 
-- **Resend:** add `apply.sahlagency.com` as a domain and add the DNS records it shows.
+- **Resend:** add `apply.sahlagency.com` as a domain and add the DNS records it shows. Resend carries only mail people asked for: its acceptable use policy bans cold outreach and closes accounts that break it, which would also stop receipts and reports.
+- **Cold mailbox:** buy a second domain (for example `sahlapply-mail.com`, about $12 a year), point it at `apply.sahlagency.com` with a redirect, and create one mailbox on it with a provider that allows cold outreach. Set up SPF, DKIM and DMARC, warm it up for 2 to 3 weeks at 5 to 10 emails a day (`COLD_DAILY_CAP=8`), then raise the cap to 20. If this domain gets a bad reputation, the main one is untouched.
 - **Stripe:** create Payment Links at exactly $79, $199 and $69. Add a webhook to `https://apply.sahlagency.com/stripe/webhook` for `checkout.session.completed`.
 
 **6. The schedule.** One PowerShell block creates every task:
@@ -79,8 +84,11 @@ schtasks /Create /TN "sahl tick"    /SC MINUTE /MO 15 /TR "`"$s`" tick"
 schtasks /Create /TN "sahl worker"  /SC MINUTE /MO 15 /TR "`"$s`" worker"
 schtasks /Create /TN "sahl weekly"  /SC WEEKLY /D MON /ST 09:30 /TR "`"$s`" client weekly"
 schtasks /Create /TN "sahl digest"  /SC WEEKLY /D MON /ST 08:00 /TR "`"$s`" digest"
-schtasks /Create /TN "sahl posts"   /SC WEEKLY /D FRI /ST 10:00 /TR "`"$s`" content"
+schtasks /Create /TN "sahl outreach" /SC DAILY /ST 07:30 /TR "`"$s`" outreach"
 ```
+
+If you created "sahl posts" before, it now only drafts a CSV. Remove it with `schtasks /Delete /TN "sahl posts"` if you
+don't want the drafts.
 
 Keep the PC on and set it not to sleep. The site, the worker and the browser that fills the forms all run on it.
 
@@ -92,16 +100,20 @@ Keep the PC on and set it not to sleep. The site, the worker and the browser tha
 | When | What | Time |
 | --- | --- | --- |
 | Monday | Read the digest. Open the 5 spot-check screenshots. For anyone listed as stuck, fix the cause (usually a key or a broken resume file) and run `seller person reset EMAIL`. | 15 min |
-| Daily | LinkedIn, Reddit and Discord by hand: comment, answer questions, share the free report link where allowed | 15 min |
+| Daily | Open the "threads to answer" email. Edit each draft into your own words and post the ones that fit. | 15 min |
+| Daily | LinkedIn by hand: comment on new-grad posts, answer DMs | 10 min |
+| As they come | Replies to cold emails land in the cold mailbox. Answer them there. | 10 min |
 | As they come | Replies to your inbox: refunds, unusual questions, complaints | 30 min a week |
-| Weekly | Add about 10 partner contacts you found yourself: `seller partner add EMAIL "Name" --org "Club"` | 10 min |
+| Monthly | Add partner contacts you found on public staff and club pages to a CSV (email,name,org) and run `seller partner import partners.csv` | 30 min |
 | Weekly | Check ad spend. Pause any ad costing more than $8 per report request. | 10 min |
 
 ## What stays manual, and why
 
 - **LinkedIn DMs, connection requests and scraping.** LinkedIn's User Agreement §8.2 bans automating them, and that account is your best sales channel.
-- **Reddit and Discord posting.** Most career communities ban self-promotion and auto-posting gets accounts banned. A few genuine answers a week work better.
-- **Finding partner contacts.** Scraping student emails is a legal and deliverability risk. Adding 10 a week by hand keeps the domain's reputation clean.
+- **Posting the forum replies.** Drafting is automated, posting is not. HN and most career subreddits ban promotional or automated posting, and Reddit's Data API now needs approval and a contract for commercial use. A person posting edited, helpful answers is what keeps the accounts alive.
+- **Reddit monitoring.** Off by default for the same API reason. docs/outreach.md says how to add a subreddit feed if you accept that risk.
+- **Discord.** Self-bots break Discord's terms. Answer in servers by hand.
+- **Finding partner contacts.** Scraping emails is a legal and deliverability risk. A CSV you build by hand keeps the cold domain clean.
 - **Captchas and Workday or iCIMS jobs.** These need the client's own accounts or a person to solve. They're skipped and never billed.
 - **Refunds and disputes.** Money and judgment calls stay with you.
 - **The spot-check.** Forms are sent without a person reading each one. That's safe only because nothing is guessed and the client approves the list. Five screenshots a week is how you'd catch a site that started misbehaving.
@@ -114,4 +126,6 @@ seller client list                             # balances and missing intakes
 seller client credit EMAIL 50 "make-good"      # free sends
 seller person reset EMAIL                      # retry someone stopped after 3 failures
 seller worker                                  # run the pipeline now instead of waiting 15 minutes
+seller outreach --no-digest                    # find prospects and threads now, without the email
+seller prospects list                          # who was found on HN and where their emails stand
 ```

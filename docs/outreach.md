@@ -1,35 +1,55 @@
 # Outreach: what's automated and why
 
-About 80% of outreach runs without you: the email sequences, follow-ups, referral asks, win-backs, partner follow-ups,
-post drafting and ad delivery. The other 20% is the part that would get you banned or marked as spam if a bot did it.
+Most outreach runs without you: finding prospects, cold email with follow-ups, finding threads worth answering and
+drafting the answers, partner email, and every lifecycle email. What stays manual is posting under your own name and
+anything on LinkedIn, because that is where automation gets accounts banned.
 
 ## Automated
 
-1. **Lead magnet funnel.** Ads, posts and partners all point to one offer: the free top-25 job report. The site
-   captures the lead, and the nurture sequence follows up for 14 days if they opted in.
-2. **Paid ads (Meta, TikTok, Reddit).** Once a campaign is set up, delivery is automated. Point every ad at `/`
-   with `?utm_source=` and choose the matching "How did you hear" option. Start at $10 a day per platform, and stop any
-   ad whose cost per report request goes past $8 after $50 spent.
-3. **Scheduled posts.** `seller content` drafts posts every Friday. Read them, then queue them in Buffer, which posts
-   through LinkedIn's and X's official APIs. That's allowed: LinkedIn's terms ban bots acting as you, not approved
-   scheduling tools. Buffer is already connected to this project, so Claude can queue the CSV for you on request.
-4. **Referral loop.** Every client gets a code at purchase. Their first interview triggers the referral email, and both
-   sides get 15 free sends when the friend buys.
-5. **Partner outreach.** You add a student org officer, career coach or bootcamp contact once (`seller partner add`).
-   The intro and a single follow-up go automatically and honour opt-outs. Add 10 a week: find them by hand on club
-   pages and Discord server listings, never with a scraper.
-6. **Lifecycle email.** Welcome, intake reminders, low balance, weekly report and win-back all run on their own.
+1. **Prospects from Hacker News.** Every month HN runs "Ask HN: Who wants to be hired?", where people post their own
+   location, skills and email so they can be contacted. `seller outreach` reads it daily through hnrss.org and keeps a
+   post only if it has an email (spelled-out ones like `ana [at] gmail [dot] com` count), reads as early-career (new grad,
+   class of 2026, junior, bootcamp...), and gives a US location. EU and Canadian posters are skipped: their laws want
+   consent before a cold email. Anyone already in the database is never added again, so an unsubscribe is permanent.
+   Expect tens of prospects a month, not hundreds: the thread is mostly experienced engineers. That is a guess until the
+   first month's `seller prospects list` shows the real number.
+2. **Cold email.** Prospects and partners get two emails: an intro offering the free report, and one follow-up 4 days
+   later. The footer says it is an advertisement, why they got it, the postal address, and a one-click unsubscribe
+   (CAN-SPAM). It stops when they unsubscribe or ask for the report. It goes out through a separate mailbox on a
+   separate domain (`COLD_SMTP_*`), never through Resend, whose acceptable use policy bans "cold outreach, purchased
+   lists, or scraped contact data" and sets a 0.08% complaint limit. `COLD_DAILY_CAP` (default 20) limits all cold mail
+   a day; new prospects take at most half of it and new partners a quarter, so follow-ups always fit.
+3. **Threads to answer.** `seller outreach` reads HN comment searches (new grad, entry level, job applications, job
+   search), scores each for signs of a struggling early-career job seeker, and has Claude (Opus 5.5) draft a reply for
+   the best 8 a day. The drafts give advice first and mention the service only when someone asks for tools or services,
+   with a plain "this is mine". You get one email a day with each thread, the post and the draft. You edit and post.
+   Claude runs with Anthropic's server-side refusal fallback on; a refused or failed draft is listed with no text,
+   never guessed.
+4. **Partner outreach.** Build a CSV (email,name,org) of career-center staff, club officers, coaches and bootcamp
+   contacts from their public pages, then `seller partner import partners.csv`. A few start each day through the cold
+   mailbox.
+5. **Referral loop and lifecycle email.** Unchanged: referral codes, the referral ask after a first interview,
+   welcome, intake reminders, low balance, weekly report and win-back.
+6. **Paid ads.** Once a campaign is set up, delivery is automated. Point every ad at `/` with `?utm_source=`. Start at
+   $10 a day per platform and stop any ad whose cost per report request passes $8 after $50 spent.
+7. **Post drafts.** `seller content` still drafts a week of posts to a CSV. Buffer queueing is off; `--queue` turns it on.
 
-## By hand (15 to 30 minutes a day)
+## Adding Reddit (optional, your call)
 
-- **LinkedIn:** comment on new-grad #OpenToWork posts and reply to DMs yourself. Automated DMs, connection requests or
-  scraping break the User Agreement §8.2 and risk the account you sell from.
-- **Reddit and Discord:** answer questions in r/csMajors, r/cscareerquestions, r/jobs and campus servers. Most ban
-  self-promotion, so share data and help, and link the free report only where the rules allow.
+Reddit's Data API needs approval for new apps since November 2025 and a contract for commercial use. Reading a
+subreddit's public RSS feed (`https://www.reddit.com/r/cscareerquestions/new/.rss`) is lower-volume, but it is still
+automated access by a business, and Reddit can block it. If you accept that, add feeds to `MONITOR_FEEDS` (comma
+separated, keep the HN ones). The drafts land in the same daily email. Never let anything post to Reddit for you.
+
+## By hand (about 25 minutes a day)
+
+- **Post the drafted replies** you agree with, in your own words.
+- **LinkedIn:** comment on new-grad posts and answer DMs yourself. Automated DMs, connection requests or scraping
+  break the User Agreement §8.2 and risk the account you sell from.
+- **Answer replies** to cold email in the cold mailbox.
 - **Partner talks:** give the 30-minute "how screening works" talk the partner emails offer.
 
-## What not to buy
+## What not to buy or build
 
-LinkedIn DM bots, email lists of students, and Reddit or Discord auto-posters. Each is either banned by the
-platform, illegal to email without a lawful basis, or quick to get the domain blacklisted, which breaks all the
-automated email above.
+LinkedIn DM bots, bought email lists, Reddit or Discord auto-posters, and Discord self-bots. Each is banned by the
+platform, illegal to email without a lawful basis, or quick to get a domain blacklisted.

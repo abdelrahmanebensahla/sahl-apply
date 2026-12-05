@@ -9,7 +9,9 @@ from pathlib import Path
 
 import click
 
-from seller import buffer, config, content, digest, ledger, report, sequences, worker
+import csv
+
+from seller import buffer, config, content, digest, emailer, engage, ledger, prospects, report, sequences, worker
 from seller.runner import Batch
 from seller import db as store
 
@@ -191,27 +193,82 @@ def partner() -> None:
 @click.argument("name")
 @click.option("--org", default="", help="The organization, used in the email.")
 def partner_add(email: str, name: str, org: str) -> None:
-    """Add a partner contact and start the two-email outreach (opt-out honored). Marketing consent is recorded as the
-    business-contact basis: only add people whose role makes the email relevant to them."""
+    """Add a partner contact. `seller outreach` starts their two cold emails, a few partners a day, through the cold
+    mailbox. Only add people whose role makes the email relevant (career-center staff, club officers, coaches)."""
     _, conn = _ctx()
-    person = store.upsert_person(conn, email, name=name, kind="partner", source="partner", note=org,
-                                 consent_marketing=1, consent_at=store.now())
-    sequences.enroll(conn, person["id"], "partner_outreach")
-    click.echo("added; the first email goes at the next tick")
+    added = _add_partner(conn, email, name, org)
+    click.echo("added; outreach starts at the next `seller outreach`" if added else "already in the database: left alone")
+
+
+@partner.command("import")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+def partner_import(path: Path) -> None:
+    """Add partners from a CSV with the columns email, name, org (a list you built by hand from public staff pages)."""
+    _, conn = _ctx()
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = list(csv.DictReader(handle))
+    added = sum(_add_partner(conn, r.get("email", ""), r.get("name", ""), r.get("org", "")) for r in rows if r.get("email"))
+    click.echo(f"{added} added, {len(rows) - added} skipped (known already or no email)")
+
+
+def _add_partner(conn, email: str, name: str, org: str) -> bool:
+    if store.person(conn, email) is not None:
+        return False
+    store.upsert_person(conn, email, name=name, kind="partner", source="partner", note=org, contact_basis="business_contact")
+    return True
+
+
+@main.command()
+@click.option("--no-digest", is_flag=True, help="Collect and draft, but do not email the engagement list.")
+def outreach(no_digest: bool) -> None:
+    """Daily: find prospects in HN's "Who wants to be hired?" thread, start capped cold sequences for prospects and partners,
+    find threads worth answering and email you Claude-drafted replies to post by hand."""
+    settings, conn = _ctx()
+    steps = [
+        lambda: prospects.collect(settings, conn),
+        lambda: prospects.enroll_waiting(settings, conn),
+        lambda: engage.collect(settings, conn),
+        lambda: engage.draft(settings, conn),
+    ]
+    if not no_digest:
+        steps.append(lambda: [engage.send_digest(settings, conn)])
+    for step in steps:
+        for line in step():
+            click.echo(line)
+    click.echo(f"cold emails today: {emailer.cold_sent_today(conn)}/{settings.cold_daily_cap} (the rest go at the next ticks)")
+
+
+@main.group("prospects")
+def prospects_group() -> None:
+    """People found for cold outreach."""
+
+
+@prospects_group.command("list")
+def prospects_list() -> None:
+    _, conn = _ctx()
+    rows = conn.execute(
+        "SELECT p.email, p.location, p.note, p.kind, p.unsubscribed_at, e.next_step, e.done_at FROM people p LEFT JOIN enrollments e "
+        "ON e.person_id = p.id AND e.sequence = 'cold_prospect' WHERE p.source = 'hn' ORDER BY p.created_at"
+    ).fetchall()
+    for r in rows:
+        state = "unsubscribed" if r["unsubscribed_at"] else r["kind"] if r["kind"] != "prospect" else (
+            "waiting" if r["next_step"] is None else f"{r['next_step']}/2 sent" + (" (done)" if r["done_at"] else ""))
+        click.echo(f"{r['email']:<35} {state:<16} {r['location'][:30]:<30} {r['note']}")
+    click.echo(f"{len(rows)} from HN")
 
 
 @main.command("content")
 @click.option("--out", type=click.Path(path_type=Path), default=None)
 @click.option("--offset", default=None, type=int, help="Topic rotation. Left out, it follows the week of the year.")
-@click.option("--queue/--no-queue", default=None, help="Queue in Buffer. Left out: queued when BUFFER_API_KEY is set.")
-def content_cmd(out: Path | None, offset: int | None, queue: bool | None) -> None:
-    """Draft next week's posts to a CSV and, with a Buffer key, queue them."""
+@click.option("--queue", is_flag=True, help="Also queue them in Buffer (needs BUFFER_API_KEY). Off unless asked.")
+def content_cmd(out: Path | None, offset: int | None, queue: bool) -> None:
+    """Draft next week's posts to a CSV for you to post or schedule yourself."""
     settings, conn = _ctx()
     today = date.today()
     rows = content.week(conn, today, offset if offset is not None else 2 * today.isocalendar().week)
     path = content.write(rows, out or settings.data / "content" / f"week-{today.isoformat()}.csv")
     click.echo(f"{len(rows)} drafts: {path}")
-    if queue or (queue is None and settings.buffer_key):
+    if queue:
         ids = buffer.queue(settings, rows)
         click.echo(f"{len(ids)} posts queued in Buffer")
 

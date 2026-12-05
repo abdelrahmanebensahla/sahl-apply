@@ -7,6 +7,7 @@ Subject: Weekly digest {{ week }}: {{ n.sends }} sends, {{ n.purchases }} sales,
 <tr><td>Interviews reported</td><td>{{ n.interviews }}</td></tr><tr><td>Questions waiting on clients</td><td>{{ n.questions_open }}</td></tr>
 <tr><td>Clients without intake</td><td>{{ n.intake_missing }}</td></tr><tr><td>Emails sent</td><td>{{ n.emails }}</td></tr>
 <tr><td>Unsubscribes</td><td>{{ n.unsubscribes }}</td></tr>
+<tr><td>New HN prospects / cold emails sent / HN prospects who asked for a report</td><td>{{ n.prospects }} / {{ n.cold_emails }} / {{ n.hn_leads }}</td></tr>
 </table>
 <p>All time: {{ record.sends }} sends, {{ record.interviews }} interviews ({{ record.per_100 }} per 100), {{ record.clients }} clients.</p>
 {% if stuck %}<p><b>Stopped after 3 failures, needs you:</b></p><ul>{% for s in stuck %}<li>{{ s.email }}</li>{% endfor %}</ul>

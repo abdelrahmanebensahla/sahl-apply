@@ -1,7 +1,8 @@
 # Automated email sequences. Each step goes `after_hours` after the person entered the sequence.
 # marketing: true steps go only to people who opted in, carry the unsubscribe link and postal address,
 # and stop for good once the person unsubscribes. exit_if ends the sequence early.
-# Predicates: is_client, intake_incomplete, no_package_since_start, has_interview, unsubscribed.
+# cold: true steps go through the separate cold mailbox (COLD_SMTP_*), never Resend, and count against COLD_DAILY_CAP.
+# Predicates: is_client, intake_incomplete, no_package_since_start, has_interview, unsubscribed, became_lead.
 
 sequences:
   lead_nurture:            # starts when the free report is emailed
@@ -54,12 +55,26 @@ sequences:
         marketing: true
         only_if: no_package_since_start
 
-  partner_outreach:        # student orgs, career coaches, bootcamps you add by hand (seller partner add)
+  partner_outreach:        # student orgs, career coaches, bootcamps (seller partner add / partner import)
     exit_if: [unsubscribed]
     steps:
       - template: partner_intro
         after_hours: 0
         marketing: true
+        cold: true
       - template: partner_follow_up
         after_hours: 120
         marketing: true
+        cold: true
+
+  cold_prospect:           # people found by `seller outreach` in HN's "Who wants to be hired?" thread
+    exit_if: [unsubscribed, became_lead]
+    steps:
+      - template: cold_intro
+        after_hours: 0
+        marketing: true
+        cold: true
+      - template: cold_follow_up
+        after_hours: 96
+        marketing: true
+        cold: true

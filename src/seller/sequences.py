@@ -23,6 +23,7 @@ class Step:
     after_hours: float
     marketing: bool
     only_if: str = ""
+    cold: bool = False
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,10 @@ def load(path: Path = DEFAULT_FILE) -> dict[str, Sequence]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))["sequences"]
     out = {}
     for name, body in raw.items():
-        steps = tuple(Step(s["template"], float(s["after_hours"]), bool(s["marketing"]), s.get("only_if", "")) for s in body["steps"])
+        steps = tuple(
+            Step(s["template"], float(s["after_hours"]), bool(s["marketing"]), s.get("only_if", ""), bool(s.get("cold", False)))
+            for s in body["steps"]
+        )
         for check in (*body.get("exit_if", []), *(s.only_if for s in steps if s.only_if)):
             if check not in PREDICATES:
                 raise ValueError(f"sequence {name}: unknown predicate {check}")
@@ -54,6 +58,7 @@ PREDICATES: dict[str, Callable[[sqlite3.Connection, sqlite3.Row, str], bool]] = 
     "no_package_since_start": _since_start,
     "has_interview": lambda c, p, s: c.execute("SELECT 1 FROM interviews WHERE person_id = ?", (p["id"],)).fetchone() is not None,
     "unsubscribed": lambda c, p, s: bool(p["unsubscribed_at"]),
+    "became_lead": lambda c, p, s: p["kind"] in ("lead", "client"),
 }
 
 
@@ -94,12 +99,17 @@ def tick(settings: Settings, conn: sqlite3.Connection, sequences: dict[str, Sequ
                 break
             if not step.only_if or PREDICATES[step.only_if](conn, person, started):
                 try:
-                    emailer.send(settings, conn, person, step.template, step.marketing, **context(conn, person))
+                    emailer.send(settings, conn, person, step.template, step.marketing, cold=step.cold, **context(conn, person))
                     done.append(f"{person['email']}: sent {step.template}")
                 except emailer.Unsubscribed:
                     done.append(f"{person['email']}: skipped {step.template} (no marketing consent)")
+                except emailer.DailyCapReached:
+                    done.append(f"{person['email']}: {step.template} waits for tomorrow (cold daily cap)")
+                    break
             step_index += 1
             conn.execute("UPDATE enrollments SET next_step = ? WHERE person_id = ? AND sequence = ?", (step_index, person["id"], sequence.name))
+            if step.cold:
+                break  # one cold email per person per tick, so a late first email is never followed at once by the second
         if step_index >= len(sequence.steps):
             finish("all steps sent")
         conn.commit()

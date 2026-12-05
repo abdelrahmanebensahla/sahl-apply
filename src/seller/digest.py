@@ -26,6 +26,10 @@ def numbers(conn: sqlite3.Connection, since: str) -> dict[str, object]:
         "questions_open": one("SELECT COUNT(*) FROM questions WHERE answered_at IS NULL"),
         "unsubscribes": one("SELECT COUNT(*) FROM events WHERE kind = 'unsubscribed' AND at > ?", since),
         "emails": one("SELECT COUNT(*) FROM emails WHERE sent_at > ?", since),
+        "prospects": one("SELECT COUNT(*) FROM people WHERE kind = 'prospect' AND created_at > ?", since),
+        "cold_emails": one("SELECT COUNT(*) FROM emails WHERE channel = 'cold' AND sent_at > ?", since),
+        "hn_leads": one("SELECT COUNT(*) FROM events e JOIN people p ON p.id = e.person_id WHERE e.kind = 'report_requested' "
+                       "AND p.source = 'hn' AND e.at > ?", since),
         "intake_missing": one("SELECT COUNT(*) FROM people WHERE kind = 'client' AND intake_done_at IS NULL"),
     }
 

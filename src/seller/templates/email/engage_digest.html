@@ -1,0 +1,9 @@
+Subject: {{ mentions|length }} threads to answer today ({{ day }})
+<p>Threads where early-career job seekers are asking for help. Read each one, edit the draft into your own words, and post it yourself. Skip any where the draft doesn't fit.</p>
+{% for m in mentions %}
+<div style="margin:22px 0;padding-top:12px;border-top:1px solid #ddd">
+<p style="margin:0"><strong>{{ m.source }}</strong> · score {{ m.score }} · <a href="{{ m.url }}">{{ m.title or m.url }}</a></p>
+<p style="color:#555;margin:6px 0;white-space:pre-wrap">{{ m.text[:500] }}{% if m.text|length > 500 %}…{% endif %}</p>
+{% if m.draft %}<p style="background:#f4f1ea;padding:10px;white-space:pre-wrap;margin:6px 0">{{ m.draft }}</p>{% else %}<p style="color:#999">No draft (set ANTHROPIC_API_KEY to get one).</p>{% endif %}
+</div>
+{% endfor %}

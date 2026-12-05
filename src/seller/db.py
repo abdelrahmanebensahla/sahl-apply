@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS people (
     aihawk_home TEXT,                           -- the applier folder kept for this client
     note TEXT NOT NULL DEFAULT '',
     failures INTEGER NOT NULL DEFAULT 0,        -- automatic steps that failed for this person in a row
+    contact_basis TEXT NOT NULL DEFAULT '',     -- why we may email someone who did not opt in: public_listing, business_contact
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS intake (
@@ -83,6 +84,7 @@ CREATE TABLE IF NOT EXISTS emails (
     template TEXT NOT NULL,
     subject TEXT NOT NULL,
     provider_id TEXT NOT NULL DEFAULT '',
+    channel TEXT NOT NULL DEFAULT 'resend',      -- resend, cold (the separate SMTP mailbox), outbox (dry run)
     sent_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS shortlists (
@@ -122,6 +124,26 @@ CREATE TABLE IF NOT EXISTS questions (
     retried_at TEXT,
     UNIQUE (person_id, job_id)
 );
+CREATE TABLE IF NOT EXISTS feed_items (            -- every feed item looked at once, so nothing is judged twice
+    id TEXT PRIMARY KEY,
+    feed TEXT NOT NULL,
+    outcome TEXT NOT NULL,                      -- prospect, skipped: <why>, mention
+    at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mentions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL,
+    title TEXT NOT NULL,
+    text TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    score INTEGER NOT NULL,
+    draft TEXT,
+    draft_status TEXT,                          -- drafted, skip (the model saw nothing useful to add), refused, error, template
+    found_at TEXT NOT NULL,
+    drafted_at TEXT,
+    digested_at TEXT
+);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id INTEGER,
@@ -134,7 +156,7 @@ CREATE TABLE IF NOT EXISTS events (
 
 PERSON_FIELDS = frozenset({
     "name", "kind", "source", "target_role", "location", "consent_marketing", "consent_at", "referred_by", "cv_path",
-    "aihawk_home", "note", "failures",
+    "aihawk_home", "note", "failures", "contact_basis",
 })
 
 
@@ -151,6 +173,10 @@ def connect(path: Path) -> sqlite3.Connection:
     columns = {row[1] for row in db.execute("PRAGMA table_info(people)")}
     if "failures" not in columns:  # a database made before the hands-off pipeline
         db.execute("ALTER TABLE people ADD COLUMN failures INTEGER NOT NULL DEFAULT 0")
+    if "contact_basis" not in columns:  # made before outreach automation
+        db.execute("ALTER TABLE people ADD COLUMN contact_basis TEXT NOT NULL DEFAULT ''")
+    if "channel" not in {row[1] for row in db.execute("PRAGMA table_info(emails)")}:
+        db.execute("ALTER TABLE emails ADD COLUMN channel TEXT NOT NULL DEFAULT 'resend'")
     return db
 
 

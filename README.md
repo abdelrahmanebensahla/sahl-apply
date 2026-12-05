@@ -60,6 +60,8 @@ Keep client folders and `SELLER_DATA` on an encrypted drive, not under OneDrive.
 ## Rules built into the code
 
 - Marketing email needs the person's consent, a postal address and a one-click unsubscribe. Unsubscribing is honoured at once and permanently.
+- Cold email (prospects who posted their email publicly, partners reached for their role) never goes through Resend, is capped per day (`COLD_DAILY_CAP`), skips non-US prospects, and says why the person got it.
+- Nothing posts to a forum or social network on its own: drafted replies are emailed to you.
 - Only sends the applier marked "sent and confirmed" are billed.
 - No social post contains a number the database doesn't hold.
 - Nothing here touches LinkedIn: no DMs, connection requests or scraping. LinkedIn's User Agreement §8.2 bans automating them, and your account is the main sales channel.

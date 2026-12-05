@@ -50,6 +50,20 @@ class Settings:
     shortlist_size: int = 25
     auto_approve_hours: int = 48
     reports_per_run: int = 3
+    # Outreach. Cold mail never goes through Resend (its policy forbids cold outreach): it goes through COLD_SMTP_*,
+    # a mailbox on a separate domain, or into data/outbox when that is not set.
+    cold_smtp_host: str = ""
+    cold_smtp_port: int = 587
+    cold_smtp_user: str = ""
+    cold_smtp_password: str = ""
+    cold_from_email: str = ""
+    cold_reply_to: str = ""
+    cold_daily_cap: int = 20
+    prospect_feeds: tuple[str, ...] = ()
+    monitor_feeds: tuple[str, ...] = ()
+    drafts_per_day: int = 8
+    draft_model: str = "claude-opus-5-5"
+    anthropic_key: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -58,6 +72,10 @@ class Settings:
     @property
     def dry_run(self) -> bool:
         return not self.resend_key
+
+    @property
+    def cold_dry_run(self) -> bool:
+        return not self.cold_smtp_host
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -90,7 +108,31 @@ def load(env_file: Path | None = None) -> Settings:
         shortlist_size=int(e("SHORTLIST_SIZE", "25")),
         auto_approve_hours=int(e("AUTO_APPROVE_HOURS", "48")),
         reports_per_run=int(e("REPORTS_PER_RUN", "3")),
+        cold_smtp_host=e("COLD_SMTP_HOST", ""),
+        cold_smtp_port=int(e("COLD_SMTP_PORT", "587")),
+        cold_smtp_user=e("COLD_SMTP_USER", ""),
+        cold_smtp_password=e("COLD_SMTP_PASSWORD", ""),
+        cold_from_email=e("COLD_FROM_EMAIL", ""),
+        cold_reply_to=e("COLD_REPLY_TO", ""),
+        cold_daily_cap=int(e("COLD_DAILY_CAP", "20")),
+        prospect_feeds=_list(e("PROSPECT_FEEDS", DEFAULT_PROSPECT_FEEDS)),
+        monitor_feeds=_list(e("MONITOR_FEEDS", DEFAULT_MONITOR_FEEDS)),
+        drafts_per_day=int(e("DRAFTS_PER_DAY", "8")),
+        draft_model=e("DRAFT_MODEL", "claude-opus-5-5"),
+        anthropic_key=e("ANTHROPIC_API_KEY", ""),
     )
+
+
+# Hacker News' monthly "Who wants to be hired?" thread, where people post their own contact details to be reached.
+DEFAULT_PROSPECT_FEEDS = "https://hnrss.org/whoishiring/hired.jsonfeed?count=100"
+# New HN comments on job-search topics. Reddit feeds can be added; read docs/outreach.md first.
+DEFAULT_MONITOR_FEEDS = ",".join(
+    f"https://hnrss.org/newcomments.jsonfeed?q={q}&count=50" for q in ("new+grad", "entry+level+job", "job+applications", "job+search")
+)
+
+
+def _list(value: str) -> tuple[str, ...]:
+    return tuple(v.strip() for v in value.split(",") if v.strip())
 
 
 def _under_root(path: Path) -> Path:
