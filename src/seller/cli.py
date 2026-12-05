@@ -11,14 +11,19 @@ import click
 
 import csv
 
-from seller import buffer, config, content, digest, emailer, engage, ledger, prospects, report, sequences, worker
-from seller.runner import Batch
+from seller import buffer, config, content, digest, emailer, engage, ledger, pilot, prospects, report, sequences, worker
+from seller.runner import Batch, BatchError
 from seller import db as store
 
 
 def _ctx():
     settings = config.load()
     return settings, store.connect(settings.db_path)
+
+
+def _not_pilot(settings) -> None:
+    if settings.pilot:
+        raise click.ClickException("PILOT_MODE is on: this command is part of the full pipeline. Use `seller pilot ...`.")
 
 
 def _person(conn, email):
@@ -37,6 +42,7 @@ def main() -> None:
 def tick() -> None:
     """Send every sequence email now due."""
     settings, conn = _ctx()
+    _not_pilot(settings)
     for line in sequences.tick(settings, conn, sequences.load(), datetime.now(UTC)):
         click.echo(line)
 
@@ -45,6 +51,7 @@ def tick() -> None:
 def worker_cmd() -> None:
     """Move every lead and client one step on: reports, client setup, shortlists, sends, questions (run every 15 minutes)."""
     settings, conn = _ctx()
+    _not_pilot(settings)
     lock = settings.data / "worker.lock"
     # A run can take hours (sending applications); the next scheduled one leaves it alone. A lock older than 8 hours is stale.
     if lock.exists() and time.time() - lock.stat().st_mtime < 8 * 3600:
@@ -224,6 +231,7 @@ def outreach(no_digest: bool) -> None:
     """Daily: find prospects in HN's "Who wants to be hired?" thread, start capped cold sequences for prospects and partners,
     find threads worth answering and email you Claude-drafted replies to post by hand."""
     settings, conn = _ctx()
+    _not_pilot(settings)
     steps = [
         lambda: prospects.collect(settings, conn),
         lambda: prospects.enroll_waiting(settings, conn),
@@ -271,6 +279,103 @@ def content_cmd(out: Path | None, offset: int | None, queue: bool) -> None:
     if queue:
         ids = buffer.queue(settings, rows)
         click.echo(f"{len(ids)} posts queued in Buffer")
+
+
+@main.group("pilot")
+def pilot_group() -> None:
+    """Email-only pilot: outreach, reply, form and payment, summary. Needs PILOT_MODE=1."""
+
+
+def _pilot_ctx():
+    settings, conn = _ctx()
+    if not settings.pilot:
+        raise click.ClickException("set PILOT_MODE=1 in .env first")
+    return settings, conn
+
+
+@pilot_group.command("daily")
+def pilot_daily() -> None:
+    """Find new HN prospects and send today's first emails (at most PILOT_DAILY). Schedule it once a day."""
+    settings, conn = _pilot_ctx()
+    for line in pilot.daily(settings, conn):
+        click.echo(line)
+
+
+@pilot_group.command("offer")
+@click.argument("email")
+def pilot_offer(email: str) -> None:
+    """Someone replied yes: email them the form and the payment links."""
+    settings, conn = _pilot_ctx()
+    try:
+        pilot.offer(settings, conn, email)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo(f"form and payment links sent to {email}")
+
+
+@pilot_group.command("apply")
+@click.argument("email")
+@click.argument("resume", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--goals", required=True, help="The roles they want, from the form.")
+@click.option("--places", default="", help="Places, comma separated, from the form.")
+@click.option("--count", default=50, show_default=True, help="Applications they paid for.")
+@click.option("--answer", "answers", multiple=True, help="name=value from the form, e.g. work_authorization=US citizen. Repeat it.")
+@click.option("--skip", default="", help="Companies to leave out, comma separated.")
+@click.option("--summary/--no-summary", default=True, help="Email them the summary when done (default).")
+def pilot_apply(email: str, resume: Path, goals: str, places: str, count: int, answers: tuple[str, ...], skip: str, summary: bool) -> None:
+    """A paid client: set up, search, apply to the best-fitting jobs up to --count, and email the summary. Takes hours."""
+    settings, conn = _pilot_ctx()
+    try:
+        done = pilot.apply_for(settings, conn, Batch(settings), email, resume.resolve(), goals, places, count, list(answers), skip.split(","))
+    except BatchError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo(f"{done['picked']} jobs tried, {done['sent']} confirmed sent in total. Folder: {done['home']}")
+    for line in done["stopped"]:
+        click.echo(f"  not sent: {line}")
+    if summary and done["sent"]:
+        pilot.summary(settings, conn, email, done["home"], count)
+        click.echo(f"summary emailed to {email}")
+    if done["sent"] < count:
+        click.echo(f"{count - done['sent']} left: run this again later (new postings) after answering what stopped.")
+
+
+@pilot_group.command("summary")
+@click.argument("email")
+@click.argument("aihawk_home", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("--bought", default=0, help="Applications they paid for (50 or 150), shown as used of bought.")
+def pilot_summary(email: str, aihawk_home: Path, bought: int) -> None:
+    """Email the client every confirmed application from their applier folder."""
+    settings, conn = _pilot_ctx()
+    try:
+        count = pilot.summary(settings, conn, email, aihawk_home, bought)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo(f"summary of {count} applications sent to {email}")
+
+
+@pilot_group.command("unsubscribe")
+@click.argument("email")
+def pilot_unsubscribe(email: str) -> None:
+    """They replied "unsubscribe": never email them again."""
+    _, conn = _pilot_ctx()
+    pilot.unsubscribe(conn, email)
+    click.echo(f"{email} unsubscribed")
+
+
+@pilot_group.command("list")
+def pilot_list() -> None:
+    """Everyone in the pilot and where they stand."""
+    _, conn = _pilot_ctx()
+    rows = conn.execute(
+        "SELECT p.email, p.kind, p.unsubscribed_at, p.location, (SELECT GROUP_CONCAT(template) FROM emails e WHERE e.person_id = p.id) AS sent "
+        "FROM people p WHERE p.kind IN ('prospect', 'lead', 'client') ORDER BY p.created_at"
+    ).fetchall()
+    for r in rows:
+        state = "unsubscribed" if r["unsubscribed_at"] else {"prospect": "found", "lead": "offer sent", "client": "client"}[r["kind"]]
+        if r["kind"] == "prospect" and r["sent"]:
+            state = "emailed"
+        click.echo(f"{r['email']:<35} {state:<13} {(r['location'] or '')[:30]}")
+    click.echo(f"{len(rows)} people")
 
 
 @main.command()

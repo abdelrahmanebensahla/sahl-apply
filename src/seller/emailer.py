@@ -67,7 +67,7 @@ def render(settings: Settings, template: str, person: sqlite3.Row, marketing: bo
     subject, body = match.group(1).strip(), body[match.end():]
     footer = env.get_template("email/_footer.html").render(
         brand=settings.brand, address=settings.address, unsubscribe_url=unsubscribe_url, marketing=marketing,
-        basis="" if person["consent_marketing"] else person["contact_basis"],
+        basis="" if person["consent_marketing"] else person["contact_basis"], pilot=settings.pilot,
     )
     return Email(person["email"], subject, f"{body}\n{footer}", unsubscribe_url)
 
@@ -90,15 +90,16 @@ def send(settings: Settings, conn: sqlite3.Connection, person: sqlite3.Row, temp
         raise ValueError("BUSINESS_ADDRESS is empty: marketing email needs a postal address (CAN-SPAM)")
     if cold and cold_sent_today(conn) >= settings.cold_daily_cap:
         raise DailyCapReached(str(settings.cold_daily_cap))
+    smtp = cold or settings.pilot  # in pilot mode the one Gmail carries every email
     email = render(settings, template, person, marketing, **context)
-    dry = settings.cold_dry_run if cold else settings.dry_run
+    dry = settings.cold_dry_run if smtp else settings.dry_run
     if dry:
         outbox = settings.data / "outbox"
         outbox.mkdir(parents=True, exist_ok=True)
         path = outbox / f"{store.now().replace(':', '')}-{person['id']}-{template}.html"
         path.write_text(f"<!-- To: {email.to} | Subject: {email.subject} -->\n{email.html}", encoding="utf-8")
         provider_id = f"dry-run:{path.name}"
-    elif cold:
+    elif smtp:
         provider_id = _smtp(settings, email)
     else:
         payload = {
@@ -114,7 +115,7 @@ def send(settings: Settings, conn: sqlite3.Connection, person: sqlite3.Row, temp
         response.raise_for_status()
         provider_id = str(response.json().get("id", ""))
     # A cold dry run still counts against the cap, so the outbox shows the real daily pace.
-    channel = "cold" if cold else ("outbox" if dry else "resend")
+    channel = "cold" if cold else "outbox" if dry else "smtp" if smtp else "resend"
     conn.execute(
         "INSERT INTO emails (person_id, template, subject, provider_id, channel, sent_at) VALUES (?, ?, ?, ?, ?, ?)",
         (person["id"], template, email.subject, provider_id, channel, store.now()),
@@ -131,8 +132,11 @@ def _smtp(settings: Settings, email: Email) -> str:
     message["To"] = email.to
     message["Subject"] = email.subject
     message["Reply-To"] = settings.cold_reply_to or sender
-    message["List-Unsubscribe"] = f"<{email.unsubscribe_url}>"
-    message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    if not settings.pilot:  # the pilot has no site to unsubscribe on: people reply instead, as the footer says
+        message["List-Unsubscribe"] = f"<{email.unsubscribe_url}>"
+        message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    else:
+        message["List-Unsubscribe"] = f"<mailto:{settings.cold_smtp_user}?subject=unsubscribe>"
     message["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1].strip(">") or None)
     message.set_content(re.sub(r"<[^>]+>", "", email.html))
     message.add_alternative(email.html, subtype="html")

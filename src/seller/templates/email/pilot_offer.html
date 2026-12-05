@@ -1,0 +1,8 @@
+Subject: Next steps: form and payment
+<p>Hi {{ first }},</p>
+<p>Thanks for replying. Two steps and I start:</p>
+<p>1. <a href="{{ form_url }}">Fill in this form</a> (about 5 minutes): your resume, the roles and places you want, companies to skip, and the answers employers' forms usually ask for (work authorization, start date, salary range).</p>
+<p>2. Pay for the package you want:{% if links.pilot %} <a href="{{ links.pilot }}">50 applications, $79</a>{% endif %}{% if links.standard %} or <a href="{{ links.standard }}">150 applications, $199</a>{% endif %}.</p>
+<p>I only apply to jobs that fit what you put in the form, and I never guess an answer: if an employer asks something you didn't cover, I email you first. Once the applications are out, you get a summary by email with every company, role and date.</p>
+<p>Any questions, just reply.</p>
+<p>{{ sender or brand }}</p>

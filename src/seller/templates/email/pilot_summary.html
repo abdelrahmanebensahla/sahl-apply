@@ -1,0 +1,11 @@
+Subject: Your applications: {{ sends|length }} sent{% if bought %} of {{ bought }}{% endif %}
+<p>Hi {{ first }},</p>
+<p>Here's where your applications stand. Each one below was submitted on the employer's own form and the page confirmed it was received.</p>
+<table style="border-collapse:collapse;font:14px/1.4 Arial,sans-serif">
+<tr><th align="left" style="padding:4px 10px 4px 0">Date</th><th align="left" style="padding:4px 10px 4px 0">Company</th><th align="left" style="padding:4px 0">Role</th></tr>
+{% for s in sends %}<tr><td style="padding:3px 10px 3px 0">{{ s.when[:10] }}</td><td style="padding:3px 10px 3px 0">{{ s.company }}</td><td style="padding:3px 0"><a href="{{ s.posting }}">{{ s.role }}</a></td></tr>
+{% endfor %}
+</table>
+{% if bought %}<p>{{ sends|length }} of your {{ bought }} applications are used{% if bought > sends|length %}; I'll keep going with the rest{% endif %}.</p>{% endif %}
+<p>If an employer contacts you, reply and tell me: it helps me aim the next ones.</p>
+<p>{{ sender or brand }}</p>

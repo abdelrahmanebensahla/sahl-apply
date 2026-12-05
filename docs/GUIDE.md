@@ -1,5 +1,96 @@
 # How to use sahl-apply
 
+Start with the pilot below. It is email only: no website, no tunnel, no Resend, no scheduled sequences. The full
+pipeline further down is for later, once the pilot has paying clients.
+
+# The pilot (about 45 minutes to set up)
+
+```
+HN prospect  ->  one email from your Gmail  ->  they reply  ->  you send the form + Stripe link
+             ->  they pay and fill the form  ->  one command applies for them  ->  summary emailed back
+```
+
+## Setup
+
+**1. A new Gmail for this.** Not your personal one. Turn on 2-Step Verification, then create an app password
+(Google Account, Security, App passwords). Gmail's own policy says not to use it for "unsolicited commercial mail", so
+this account can be suspended; that's why it's a separate one. Ten personal emails a day keeps the risk low.
+
+**2. A form.** Make a free [Tally](https://tally.so) form (it takes file uploads without making people sign in) with:
+name, email, resume upload, roles wanted, places, companies to skip, work authorization, needs sponsorship, earliest
+start date, salary floor, phone, LinkedIn URL. Tally emails you each answer.
+
+**3. Two Stripe Payment Links.** In the Stripe dashboard: one at $79 ("50 applications"), one at $199 ("150
+applications"). Stripe emails you each payment.
+
+**4. A postal address.** Required by law (CAN-SPAM) in every email that advertises. A PO box or a virtual mailbox
+works; your home address works too but is printed in every email.
+
+**5. Install.** In PowerShell, in a folder outside OneDrive:
+
+```powershell
+uv tool install --force git+https://github.com/abdelrahmanebensahla/Jobs_Applier_AI_Agent   # the applier, once PR 27 is merged
+git clone https://github.com/abdelrahmanebensahla/sahl-apply
+cd sahl-apply
+python -m venv .venv; .venv\Scripts\Activate.ps1
+pip install -e .
+copy .env.example .env; notepad .env
+```
+
+**6. Fill in only the pilot part of `.env`:**
+
+```
+PILOT_MODE=1
+GMAIL_ADDRESS=yourname.apply@gmail.com
+GMAIL_APP_PASSWORD=abcd efgh ijkl mnop
+SENDER_NAME=Abdel
+BUSINESS_ADDRESS=PO Box 123, Newark NJ 07101
+FORM_URL=https://tally.so/r/xxxx
+STRIPE_LINK_PILOT=https://buy.stripe.com/...
+STRIPE_LINK_STANDARD=https://buy.stripe.com/...
+ANTHROPIC_API_KEY=sk-ant-...        # the applier uses it to score and fill forms
+CLIENTS_DIR=D:\clients              # one folder per client, not on OneDrive
+```
+
+**7. Try it without sending.** Leave `GMAIL_ADDRESS` empty and run `seller pilot daily`. The emails land in
+`data\outbox\` as files. Read two or three. Then fill in `GMAIL_ADDRESS` and schedule it once a day:
+
+```powershell
+schtasks /Create /TN "sahl pilot" /SC DAILY /ST 09:00 /TR "`"C:\path\to\sahl-apply\.venv\Scripts\seller.exe`" pilot daily"
+```
+
+## Your day (about 15 minutes, plus waiting)
+
+| When | What you do | Command |
+| --- | --- | --- |
+| On its own, 9:00 | New prospects from HN's monthly "Who wants to be hired?" thread get one email each, at most 10 a day, no follow-ups | `seller pilot daily` |
+| Someone replies yes | Send the form and payment links | `seller pilot offer their@email.com` |
+| Someone replies "unsubscribe" | Never email them again | `seller pilot unsubscribe their@email.com` |
+| Stripe and Tally both emailed you | Save their resume, then apply for them. It takes a few hours and emails them the summary at the end. | see below |
+| Later, to send an update | Email the summary again | `seller pilot summary their@email.com D:\clients\00012-ana\.aihawk --bought 50` |
+| Any time | See where everyone stands | `seller pilot list` |
+
+Applying for a client, with the answers from their form:
+
+```powershell
+seller pilot apply ana@gmail.com D:\clients\resumes\ana.pdf --goals "Data analyst, BI analyst" --places "New York, Remote" `
+  --count 50 --skip "Acme,Initech" --answer "work_authorization=US citizen" --answer "needs_sponsorship=No" `
+  --answer "earliest_start_date=Immediately" --answer "salary_expectation_minimum_usd=70000" --answer "phone=555-0100"
+```
+
+It picks the best-fitting jobs (4 or 5 out of 5, one per company, nothing with a hard blocker), tailors the resume for
+each and sends them. Nothing is guessed: a form asking something the client didn't answer is not sent and is listed
+as "not sent" with the question. Email the client, add their answer with another `--answer`, and run the same
+command again later. It skips what was already sent and tops up to `--count`.
+
+## What the pilot leaves out on purpose
+
+The website, the free report, Resend, Stripe webhooks, follow-up emails, forum drafts, partner outreach and the
+scheduled worker are all still in the code. In pilot mode `seller worker`, `seller tick` and `seller outreach` refuse to
+run, so nothing goes out that you didn't plan. Turn `PILOT_MODE` off once you want them.
+
+# The full pipeline (later)
+
 Once it's set up, the pipeline runs itself. You spend about 2 to 3 hours a week on it: replies, posting the drafted
 forum answers it emails you, and a 10-minute digest. Part 1 is a one-time setup of about 2 hours. Part 2 is your week.
 
@@ -44,7 +135,7 @@ git clone https://github.com/abdelrahmanebensahla/sahl-apply
 cd sahl-apply
 python -m venv .venv; .venv\Scripts\Activate.ps1
 pip install -e .[dev]
-pytest                      # 27 passed
+pytest                      # 32 passed
 copy .env.example .env; notepad .env
 ```
 

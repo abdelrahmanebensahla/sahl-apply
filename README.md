@@ -4,7 +4,13 @@ The seller side of the done-for-you job application service: the landing page, t
 emails, client payments and balances, and weekly social post drafts. It never applies to a job. The applier
 (`auto_applier`) does that in its own folder, and this project only reads that folder (`src/seller/aihawk_bridge.py`).
 
-## What runs by itself
+## Start with the pilot
+
+`PILOT_MODE=1` turns this into an email-only service: HN prospects get one email from a Gmail, you send the form and
+Stripe link when they reply, `seller pilot apply` applies for a paid client and emails the summary. No site needed.
+Setup is the first part of [docs/GUIDE.md](docs/GUIDE.md).
+
+## What runs by itself (full pipeline)
 
 Everything from a resume arriving to an application being sent and billed, apart from the steps that a platform's rules or
 money decisions keep with a person. [docs/GUIDE.md](docs/GUIDE.md) has the full table, the setup and your weekly routine,

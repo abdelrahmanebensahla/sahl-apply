@@ -64,6 +64,10 @@ class Settings:
     drafts_per_day: int = 8
     draft_model: str = "claude-opus-5-5"
     anthropic_key: str = ""
+    # Pilot mode: no site, no Resend, no scheduled sequences. One Gmail sends everything; people unsubscribe by replying.
+    pilot: bool = False
+    form_url: str = ""
+    sender_name: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -85,9 +89,14 @@ def load(env_file: Path | None = None) -> Settings:
     """Reads .env from the working folder, else from the project folder, so a scheduled task works from anywhere.
     A relative SELLER_DATA is taken from the project folder for the same reason."""
     _load_dotenv(env_file or (Path(".env") if Path(".env").is_file() else PROJECT_ROOT / ".env"))
+    values = _values()
+    return Settings(**(values | _pilot(os.environ.get)))
+
+
+def _values() -> dict[str, object]:
     data = Path(os.environ.get("SELLER_DATA", "data"))
     e = os.environ.get
-    return Settings(
+    return dict(
         brand=e("BRAND_NAME", "Sahl Apply"),
         public_url=e("PUBLIC_URL", "http://localhost:8000").rstrip("/"),
         address=e("BUSINESS_ADDRESS", ""),
@@ -121,6 +130,22 @@ def load(env_file: Path | None = None) -> Settings:
         draft_model=e("DRAFT_MODEL", "claude-opus-5-5"),
         anthropic_key=e("ANTHROPIC_API_KEY", ""),
     )
+
+
+def _pilot(e) -> dict[str, object]:
+    """PILOT_MODE=1 with GMAIL_ADDRESS and GMAIL_APP_PASSWORD fills in the cold mailbox from the Gmail account and lowers
+    the daily cap to PILOT_DAILY (10). Every other setting keeps its own variable."""
+    if e("PILOT_MODE", "").strip().lower() not in ("1", "true", "yes", "on"):
+        return {}
+    gmail = e("GMAIL_ADDRESS", "").strip()
+    name = e("SENDER_NAME", "").strip()
+    out: dict[str, object] = {"pilot": True, "form_url": e("FORM_URL", "").strip(), "sender_name": name,
+                              "cold_daily_cap": int(e("PILOT_DAILY", "10"))}
+    if gmail:
+        out |= {"cold_smtp_host": "smtp.gmail.com", "cold_smtp_port": 587, "cold_smtp_user": gmail,
+                "cold_smtp_password": e("GMAIL_APP_PASSWORD", "").replace(" ", ""),
+                "cold_from_email": f"{name} <{gmail}>" if name else gmail}
+    return out
 
 
 # Hacker News' monthly "Who wants to be hired?" thread, where people post their own contact details to be reached.

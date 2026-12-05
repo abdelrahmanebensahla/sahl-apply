@@ -1,7 +1,8 @@
 <hr style="border:none;border-top:1px solid #ddd;margin:28px 0 12px">
 <p style="font:12px/1.5 Arial,sans-serif;color:#777">
 {{ brand }}{% if address %} · {{ address }}{% endif %}<br>
-{% if not marketing %}This is about something you asked for or bought, so it comes even if you unsubscribed from updates.
+{% if pilot %}{% if marketing %}This is an advertisement for {{ brand }}{% if basis == "public_listing" %}, sent because you posted your email in a public "Who wants to be hired?" thread on Hacker News{% endif %}. Reply "unsubscribe" and you won't hear from me again.{% endif %}
+{% elif not marketing %}This is about something you asked for or bought, so it comes even if you unsubscribed from updates.
 {% elif basis == "public_listing" %}This is an advertisement for {{ brand }}. You're getting it because you posted your email in a public "Who wants to be hired?" thread on Hacker News. <a href="{{ unsubscribe_url }}">Unsubscribe</a> and you won't hear from us again.
 {% elif basis == "business_contact" %}This is an advertisement for {{ brand }}, sent to you because of your role working with job seekers. <a href="{{ unsubscribe_url }}">Unsubscribe</a> and you won't hear from us again.
 {% else %}You get these because you asked for a job report and said yes to follow-ups. <a href="{{ unsubscribe_url }}">Unsubscribe</a> in one click.{% endif %}
