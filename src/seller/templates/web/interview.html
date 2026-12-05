@@ -1,0 +1,9 @@
+{% extends "web/_base.html" %}
+{% block body %}
+<h1>Got an interview request?</h1>
+<p>Congrats. Tell us which company so we can count it.</p>
+<form class="card" method="post" style="max-width:520px">
+  <label for="company">Company</label><input id="company" name="company" required>
+  <button type="submit">Record it</button>
+</form>
+{% endblock %}

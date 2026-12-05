@@ -1,149 +1,117 @@
 # How to use sahl-apply
 
-Plain steps, in order. Part 1 takes about 30 minutes and ends with the whole thing running on your PC in test mode,
-sending no real email. Part 2 makes it live. Part 3 is the daily routine.
+Once it's set up, the pipeline runs itself. You spend about 2 to 3 hours a week on it: replies, social posts by
+hand, and a 10-minute digest. Part 1 is a one-time setup of about 2 hours. Part 2 is your week.
 
-## Part 1: run it on your PC in test mode
+## What runs on its own
 
-**1. Get the code.** Use a folder outside OneDrive (client resumes shouldn't sync to the cloud). In PowerShell:
+| Step | How it runs |
+| --- | --- |
+| Lead sends a resume on the site | Saved, confirmation email sent |
+| Free report | The worker creates the lead's own applier folder, searches and scores, builds the top-25 report and emails it (within 15 minutes to an hour) |
+| Follow-ups | 4 emails over 14 days to leads who opted in. They stop when the lead buys or unsubscribes. |
+| Payment | Stripe credits the package and emails the intake link, with reminders at 48 and 120 hours |
+| Intake | The client's answers and resume go into their folder, set to guess nothing, use no site accounts and show no window |
+| Weekly shortlist | The best 4-5/5 jobs not offered before, at most 2 per company a month, skipping companies the client excluded. Emailed with an approval page. |
+| Approval | The client unticks what they don't want. No answer in 48 hours counts as approved, and the email says so. |
+| Sending | Tailored resume per job, form filled and sent, only up to the client's balance |
+| Missing answers | A form that asks something the client never told us stops. The client gets one email of questions, their answers are saved for all later forms, and those jobs are retried. |
+| Billing | Only "sent and confirmed" counts. Low-balance email at 80%, win-back emails when it runs out. |
+| Weekly client report | Every Monday, with a link to report an interview |
+| Interview reported | Counted, and the referral ask goes out |
+| Social posts | Drafted every Friday and queued in Buffer for Tuesday and Thursday |
+| Partner emails | Intro plus one follow-up to each contact you add |
+| Your digest | Every Monday: leads, sales, sends, failures, anyone stuck, and 5 random sends to spot-check |
+
+## Part 1: one-time setup (about 2 hours)
+
+**1. The applier, with the new headless command.** This needs the `claude/headless-multi-client` branch of
+Jobs_Applier_AI_Agent, merged (see the pull request). Then in PowerShell:
 
 ```powershell
-cd C:\Users\Radic
-mkdir projects-local; cd projects-local
+uv tool install --force git+https://github.com/abdelrahmanebensahla/Jobs_Applier_AI_Agent
+aihawk-batch --help
+```
+
+**2. The seller.** Use a folder outside OneDrive:
+
+```powershell
+cd C:\Users\Radic\projects-local
 git clone https://github.com/abdelrahmanebensahla/sahl-apply
 cd sahl-apply
-```
-
-**2. Install it.** You need Python 3.11 or newer (`python --version` shows yours).
-
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
+python -m venv .venv; .venv\Scripts\Activate.ps1
 pip install -e .[dev]
-pytest
+pytest                      # 18 passed
+copy .env.example .env; notepad .env
 ```
 
-`pytest` should say `11 passed`. From now on, run `.venv\Scripts\Activate.ps1` each time you open a new PowerShell
-window in this folder.
+**3. Fill in `.env`.** Every line is explained in the file. These are the ones that matter:
 
-**3. Make your settings file.**
+- `BRAND_NAME`, `BUSINESS_ADDRESS` (a real postal address, required by law in marketing email), `OPERATOR_EMAIL` (your inbox, for the digest), `ADMIN_TOKEN` (any long random string).
+- `CLIENTS_DIR=D:\clients` and `AIHAWK_LIBRARY=D:\clients\_library`, on an encrypted drive (BitLocker).
+- `ANTHROPIC_API_KEY`: the key the applier uses for scoring and forms.
+- `RESEND_API_KEY` and `FROM_EMAIL`: leave the key blank for a first dry run, and emails go to `data\outbox\` as files.
+- `STRIPE_LINK_*` and `STRIPE_WEBHOOK_SECRET`: see step 5.
+- `BUFFER_API_KEY` (Buffer, then Settings, then API) and `BUFFER_CHANNEL_IDS` (your LinkedIn and X channel ids). Claude can look these up for you through Buffer.
+
+**4. A web address.** Install Cloudflare Tunnel (`winget install Cloudflare.cloudflared`), then:
 
 ```powershell
-copy .env.example .env
-notepad .env
+cloudflared tunnel login
+cloudflared tunnel create sahl-apply
+cloudflared tunnel route dns sahl-apply apply.sahlagency.com
+cloudflared service install          # runs the tunnel at startup
 ```
 
-For now, fill in only these and leave the rest blank:
+Point the tunnel at `http://localhost:8000` in its config, set `PUBLIC_URL=https://apply.sahlagency.com`, and run the
+site at startup with a scheduled task: `uvicorn seller.web:app --port 8000`.
 
-- `BRAND_NAME`: the name clients see.
-- `BUSINESS_ADDRESS`: a real postal address. US law requires one in marketing emails, and the code won't send them without it.
-- `ADMIN_TOKEN`: any long random string. Make one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+**5. Email and payments.**
 
-Leaving `RESEND_API_KEY` blank is what keeps you in test mode: every email is saved as a file in `data\outbox\`
-instead of being sent.
+- **Resend:** add `apply.sahlagency.com` as a domain and add the DNS records it shows.
+- **Stripe:** create Payment Links at exactly $79, $199 and $69. Add a webhook to `https://apply.sahlagency.com/stripe/webhook` for `checkout.session.completed`.
 
-**4. Start the site and try it.**
-
-```powershell
-uvicorn seller.web:app --port 8000
-```
-
-Open http://localhost:8000, send your own resume through the form and tick the follow-up box. Then, in a second
-PowerShell window (activate the venv first):
-
-```powershell
-seller leads waiting      # you should be listed
-dir data\outbox           # the "got your resume" email, as a file you can open in a browser
-seller stats
-```
-
-The site is working.
-
-## Part 2: go live
-
-You need four things: a web address, an email sender, payment links and a schedule.
-
-**1. A web address.** Forms and Stripe need to reach the site. For the pilot, run it on your PC and use a free
-Cloudflare Tunnel to point `apply.sahlagency.com` at it. Your PC has to be on for the site to work. Move it to a
-small server once you have paying clients.
-
-1. Install `cloudflared` (`winget install Cloudflare.cloudflared`).
-2. `cloudflared tunnel login`, then `cloudflared tunnel create sahl-apply`.
-3. `cloudflared tunnel route dns sahl-apply apply.sahlagency.com`. This needs sahlagency.com's DNS on Cloudflare. If it's somewhere else, use a subdomain of a domain that is.
-4. `cloudflared tunnel run --url http://localhost:8000 sahl-apply`.
-5. Set `PUBLIC_URL=https://apply.sahlagency.com` in `.env` and restart `uvicorn`.
-
-**2. Email (Resend).** At resend.com, add the domain `apply.sahlagency.com` and add the DNS records it shows you
-(SPF and DKIM). Then create an API key and put it in `.env`:
-
-```
-RESEND_API_KEY=re_...
-FROM_EMAIL=Your Brand <hello@apply.sahlagency.com>
-REPLY_TO=your real inbox
-```
-
-Restart `uvicorn`. Emails now go out for real.
-
-**3. Payments (Stripe).** In the Stripe dashboard:
-
-1. Create three Payment Links at exactly **$79**, **$199** and **$69**. The amount is how the system knows which package was bought, so don't add tax or fees to the price.
-2. Put the links in `.env` as `STRIPE_LINK_PILOT`, `STRIPE_LINK_STANDARD` and `STRIPE_LINK_TOPUP`.
-3. Go to Developers, then Webhooks, and add an endpoint at `https://apply.sahlagency.com/stripe/webhook` for the event `checkout.session.completed`.
-4. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`, then restart `uvicorn`.
-5. Test it: buy the $69 link with Stripe's test card (in test mode), then run `seller client list`.
-
-**4. The schedule.** Run these once in PowerShell, replacing the path with yours. They create Windows scheduled tasks:
+**6. The schedule.** One PowerShell block creates every task:
 
 ```powershell
 $s = "C:\Users\Radic\projects-local\sahl-apply\.venv\Scripts\seller.exe"
-schtasks /Create /TN "sahl tick"   /SC MINUTE /MO 15 /TR "`"$s`" tick"
-schtasks /Create /TN "sahl sync"   /SC DAILY /ST 09:00 /TR "`"$s`" client sync"
-schtasks /Create /TN "sahl weekly" /SC WEEKLY /D MON /ST 09:30 /TR "`"$s`" client weekly"
-schtasks /Create /TN "sahl posts"  /SC WEEKLY /D FRI /ST 10:00 /TR "`"$s`" content"
+schtasks /Create /TN "sahl tick"    /SC MINUTE /MO 15 /TR "`"$s`" tick"
+schtasks /Create /TN "sahl worker"  /SC MINUTE /MO 15 /TR "`"$s`" worker"
+schtasks /Create /TN "sahl weekly"  /SC WEEKLY /D MON /ST 09:30 /TR "`"$s`" client weekly"
+schtasks /Create /TN "sahl digest"  /SC WEEKLY /D MON /ST 08:00 /TR "`"$s`" digest"
+schtasks /Create /TN "sahl posts"   /SC WEEKLY /D FRI /ST 10:00 /TR "`"$s`" content"
 ```
 
-`tick` sends whatever email is due, every 15 minutes. You can check the tasks in the Task Scheduler app.
+Keep the PC on and set it not to sleep. The site, the worker and the browser that fills the forms all run on it.
 
-## Part 3: your routine
+**7. Dry run before going live.** With `RESEND_API_KEY` empty, send your own resume through the site, then run
+`seller worker` by hand. Open the report in `data\outbox\` and check it. Then set the Resend key.
 
-### Every morning (about 20 minutes, plus 1 minute per form you review)
+## Part 2: your week (2 to 3 hours)
 
-1. **Free reports.** `seller leads waiting` lists who sent a resume. For each one:
-   1. Run the applier with their resume in a folder just for them, for example `D:\clients\ana-lopez`. Set the goal to the role they typed, then let it search and score.
-   2. `seller leads report ana@example.com D:\clients\ana-lopez\.aihawk --no-send` builds the report without sending it. Open the file it prints and check it looks right.
-   3. Run the same command without `--no-send` to email it. Their follow-up emails start on their own.
-2. **Clients.** For each client with sends left, open the applier in their folder, approve their shortlist, and review each form before it sends. The daily sync picks up their confirmed sends at 9:00. Run `seller client sync` to do it sooner.
-3. **LinkedIn, Reddit and Discord, by hand (15 minutes).** Comment and answer questions, and link the free report where the rules allow. Never use a bot here.
+| When | What | Time |
+| --- | --- | --- |
+| Monday | Read the digest. Open the 5 spot-check screenshots. For anyone listed as stuck, fix the cause (usually a key or a broken resume file) and run `seller person reset EMAIL`. | 15 min |
+| Daily | LinkedIn, Reddit and Discord by hand: comment, answer questions, share the free report link where allowed | 15 min |
+| As they come | Replies to your inbox: refunds, unusual questions, complaints | 30 min a week |
+| Weekly | Add about 10 partner contacts you found yourself: `seller partner add EMAIL "Name" --org "Club"` | 10 min |
+| Weekly | Check ad spend. Pause any ad costing more than $8 per report request. | 10 min |
 
-### When something happens
+## What stays manual, and why
 
-| It happens | You type |
-| --- | --- |
-| Someone pays | Nothing. The welcome email and form reminders go out on their own. Then run `seller client home their@email D:\clients\their-folder\.aihawk` once. |
-| A client says they got an interview | `seller client interview their@email "Company"`. This also starts their referral email. |
-| A make-good or goodwill credit | `seller client credit their@email 50 "make-good"` |
-| You meet a student-org officer or career coach | `seller partner add them@club.org "First Last" --org "UCLA Data Club"`. The intro and one follow-up go on their own. |
-| You want the numbers | `seller stats`, or `seller client list` for balances and missing forms |
+- **LinkedIn DMs, connection requests and scraping.** LinkedIn's User Agreement §8.2 bans automating them, and that account is your best sales channel.
+- **Reddit and Discord posting.** Most career communities ban self-promotion and auto-posting gets accounts banned. A few genuine answers a week work better.
+- **Finding partner contacts.** Scraping student emails is a legal and deliverability risk. Adding 10 a week by hand keeps the domain's reputation clean.
+- **Captchas and Workday or iCIMS jobs.** These need the client's own accounts or a person to solve. They're skipped and never billed.
+- **Refunds and disputes.** Money and judgment calls stay with you.
+- **The spot-check.** Forms are sent without a person reading each one. That's safe only because nothing is guessed and the client approves the list. Five screenshots a week is how you'd catch a site that started misbehaving.
 
-### Every Friday (10 minutes)
+## Commands you might need
 
-The scheduled task writes next week's post drafts to `data\content\`. Read them, edit anything you like, then queue
-them in Buffer. Or send the file to Claude in this project and ask for it to be queued.
-
-## What runs on its own vs what you do
-
-| Runs on its own | You do |
-| --- | --- |
-| Confirmation email when a resume comes in | Run the applier search for each lead, then one command to send the report |
-| 4 follow-up emails over 14 days to leads who opted in | Comment and reply on LinkedIn, Reddit and Discord |
-| Package credit, welcome email, form reminders after a payment | Approve shortlists and review each form before it sends |
-| Daily billing count, low-balance email, win-back emails | Record interviews clients tell you about |
-| Monday client reports | Read the Friday post drafts and queue them |
-| Referral codes and credits | Add partner contacts you find |
-| Partner follow-ups, unsubscribes | Watch ad spend (stop any ad costing over $8 per report request) |
-
-## One gap to know about
-
-The applier always uses `~\.aihawk` as its folder, so it can't yet keep one folder per client. As a stopgap, set
-`$env:USERPROFILE="D:\clients\ana-lopez"` in that PowerShell window before starting it. The proper fix is
-change 1 in the plan doc: an `AIHAWK_HOME` setting in the applier.
+```powershell
+seller stats                                   # the numbers
+seller client list                             # balances and missing intakes
+seller client credit EMAIL 50 "make-good"      # free sends
+seller person reset EMAIL                      # retry someone stopped after 3 failures
+seller worker                                  # run the pipeline now instead of waiting 15 minutes
+```

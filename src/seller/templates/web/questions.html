@@ -1,0 +1,14 @@
+{% extends "web/_base.html" %}
+{% block body %}
+<p class="mono">{{ brand }} · questions from application forms</p>
+<h1>A few forms asked something new</h1>
+<p>Answer what you can. Leave a box empty to skip that application. Your answers are reused on later forms that ask the same thing.</p>
+<form class="card" method="post" style="max-width:760px">
+{% for q in questions %}
+  <label for="q{{ q.id }}">{{ q.title }} at {{ q.company }}</label>
+  <p class="mono" style="text-transform:none">The form asked: {{ q.asked }}</p>
+  <textarea id="q{{ q.id }}" name="q{{ q.id }}" rows="3"></textarea>
+{% endfor %}
+  <button type="submit">Send my answers</button>
+</form>
+{% endblock %}

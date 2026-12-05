@@ -1,0 +1,5 @@
+Subject: {{ count }} application{{ "s" if count != 1 }} need{{ "" if count != 1 else "s" }} an answer from you
+<p>Hi {{ first }},</p>
+<p>{{ count }} application form{{ "s" if count != 1 }} asked something you haven't told us yet. We don't guess on your behalf, so they're on hold.</p>
+<p><a href="{{ questions_url }}">Answer here</a> (a minute or two). We'll send those applications once you've answered, and reuse your answers on later forms.</p>
+<p>{{ brand }}</p>

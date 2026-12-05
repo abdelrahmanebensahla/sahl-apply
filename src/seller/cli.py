@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
+import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 import click
 
-from seller import config, content, ledger, report, sequences
+from seller import buffer, config, content, digest, ledger, report, sequences, worker
+from seller.runner import Batch
 from seller import db as store
 
 
@@ -34,6 +37,47 @@ def tick() -> None:
     settings, conn = _ctx()
     for line in sequences.tick(settings, conn, sequences.load(), datetime.now(UTC)):
         click.echo(line)
+
+
+@main.command("worker")
+def worker_cmd() -> None:
+    """Move every lead and client one step on: reports, client setup, shortlists, sends, questions (run every 15 minutes)."""
+    settings, conn = _ctx()
+    lock = settings.data / "worker.lock"
+    # A run can take hours (sending applications); the next scheduled one leaves it alone. A lock older than 8 hours is stale.
+    if lock.exists() and time.time() - lock.stat().st_mtime < 8 * 3600:
+        click.echo("another worker run is going on")
+        return
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(str(os.getpid()))
+    try:
+        for line in worker.run_all(settings, conn, Batch(settings)):
+            click.echo(line)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+@main.command("digest")
+def digest_cmd() -> None:
+    """Email the operator the weekly health digest."""
+    settings, conn = _ctx()
+    digest.send(settings, conn)
+    click.echo(f"sent to {settings.operator_email}")
+
+
+@main.group()
+def person() -> None:
+    """Anyone in the database."""
+
+
+@person.command("reset")
+@click.argument("email")
+def person_reset(email: str) -> None:
+    """Let the worker try again for someone it stopped after 3 failures."""
+    _, conn = _ctx()
+    conn.execute("UPDATE people SET failures = 0 WHERE id = ?", (_person(conn, email)["id"],))
+    conn.commit()
+    click.echo("reset")
 
 
 @main.group()
@@ -158,13 +202,18 @@ def partner_add(email: str, name: str, org: str) -> None:
 
 @main.command("content")
 @click.option("--out", type=click.Path(path_type=Path), default=None)
-@click.option("--offset", default=0, help="Topic rotation: raise by 2 each week.")
-def content_cmd(out: Path | None, offset: int) -> None:
-    """Draft next week's posts to a CSV for review and scheduling in Buffer."""
+@click.option("--offset", default=None, type=int, help="Topic rotation. Left out, it follows the week of the year.")
+@click.option("--queue/--no-queue", default=None, help="Queue in Buffer. Left out: queued when BUFFER_API_KEY is set.")
+def content_cmd(out: Path | None, offset: int | None, queue: bool | None) -> None:
+    """Draft next week's posts to a CSV and, with a Buffer key, queue them."""
     settings, conn = _ctx()
-    rows = content.week(conn, date.today(), offset)
-    path = content.write(rows, out or settings.data / "content" / f"week-{date.today().isoformat()}.csv")
+    today = date.today()
+    rows = content.week(conn, today, offset if offset is not None else 2 * today.isocalendar().week)
+    path = content.write(rows, out or settings.data / "content" / f"week-{today.isoformat()}.csv")
     click.echo(f"{len(rows)} drafts: {path}")
+    if queue or (queue is None and settings.buffer_key):
+        ids = buffer.queue(settings, rows)
+        click.echo(f"{len(ids)} posts queued in Buffer")
 
 
 @main.command()

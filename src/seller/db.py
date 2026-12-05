@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS people (
     intake_done_at TEXT,
     aihawk_home TEXT,                           -- the applier folder kept for this client
     note TEXT NOT NULL DEFAULT '',
+    failures INTEGER NOT NULL DEFAULT 0,        -- automatic steps that failed for this person in a row
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS intake (
@@ -84,6 +85,43 @@ CREATE TABLE IF NOT EXISTS emails (
     provider_id TEXT NOT NULL DEFAULT '',
     sent_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shortlists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id INTEGER NOT NULL REFERENCES people(id),
+    token TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    approved_at TEXT,
+    approved_by TEXT,                           -- client, or timeout when no answer came in time
+    closed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS shortlist_items (
+    shortlist_id INTEGER NOT NULL REFERENCES shortlists(id),
+    job_id TEXT NOT NULL,
+    company TEXT NOT NULL,
+    title TEXT NOT NULL,
+    location TEXT NOT NULL,
+    url TEXT NOT NULL,
+    score REAL NOT NULL,
+    approved INTEGER NOT NULL DEFAULT 1,
+    tried_at TEXT,
+    status TEXT,                                -- what the applier said: submitted, blocked...
+    reason TEXT,
+    PRIMARY KEY (shortlist_id, job_id)
+);
+CREATE TABLE IF NOT EXISTS questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id INTEGER NOT NULL REFERENCES people(id),
+    job_id TEXT NOT NULL,
+    company TEXT NOT NULL,
+    title TEXT NOT NULL,
+    asked TEXT NOT NULL,
+    answer TEXT,
+    asked_at TEXT NOT NULL,
+    emailed_at TEXT,
+    answered_at TEXT,
+    retried_at TEXT,
+    UNIQUE (person_id, job_id)
+);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id INTEGER,
@@ -96,7 +134,7 @@ CREATE TABLE IF NOT EXISTS events (
 
 PERSON_FIELDS = frozenset({
     "name", "kind", "source", "target_role", "location", "consent_marketing", "consent_at", "referred_by", "cv_path",
-    "aihawk_home", "note",
+    "aihawk_home", "note", "failures",
 })
 
 
@@ -110,6 +148,9 @@ def connect(path: Path) -> sqlite3.Connection:
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMA)
+    columns = {row[1] for row in db.execute("PRAGMA table_info(people)")}
+    if "failures" not in columns:  # a database made before the hands-off pipeline
+        db.execute("ALTER TABLE people ADD COLUMN failures INTEGER NOT NULL DEFAULT 0")
     return db
 
 

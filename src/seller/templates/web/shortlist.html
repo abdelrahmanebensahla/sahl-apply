@@ -1,0 +1,17 @@
+{% extends "web/_base.html" %}
+{% block body %}
+<p class="mono">{{ brand }} · your shortlist</p>
+<h1>{{ items|length }} jobs for you</h1>
+{% if approved %}<p>This list was approved{% if by == "timeout" %} automatically, because the time to review it ran out{% endif %}. Applications go out from here. Reply to any of our emails if something's wrong.</p>
+{% else %}<p>Untick anything you don't want, then press the button. Anything you leave ticked gets an application with a resume tailored to it. If you don't answer by {{ deadline }}, we'll apply to the whole list.</p>{% endif %}
+<form method="post">
+<table>
+<tr><th></th><th>Job</th><th>Score</th></tr>
+{% for i in items %}
+<tr><td><input type="checkbox" name="keep" value="{{ i.job_id }}" {% if i.approved %}checked{% endif %} {% if approved %}disabled{% endif %}></td>
+<td><a href="{{ i.url }}" rel="noopener">{{ i.title }}</a><br><span class="mono">{{ i.company }} · {{ i.location }}</span></td><td>{{ i.score }}</td></tr>
+{% endfor %}
+</table>
+{% if not approved %}<button type="submit">Approve the ticked jobs</button>{% endif %}
+</form>
+{% endblock %}

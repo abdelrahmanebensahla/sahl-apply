@@ -5,13 +5,14 @@ Run: uvicorn seller.web:app --port 8000 (behind HTTPS in production)."""
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import re
 import secrets
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.datastructures import UploadFile as StarletteUpload
 
 from seller import config, emailer, ledger, sequences, stripe_hooks
 from seller import db as store
@@ -47,6 +48,13 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     def conn():
         return store.connect(settings.db_path)
 
+    def save_cv(person_id: int, suffix: str, body: bytes) -> Path:
+        folder = settings.data / "cvs"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{person_id}-{secrets.token_hex(4)}{suffix}"
+        path.write_bytes(body)
+        return path
+
     def page(name: str, **context: object) -> HTMLResponse:
         html = emailer.env.get_template(f"web/{name}.html").render(brand=settings.brand, links=settings.links, **context)
         return HTMLResponse(html)
@@ -81,10 +89,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
             referred_by=code if REFERRAL.match(code) else "",
             **({"consent_marketing": 1, "consent_at": store.now()} if consent else {}),
         )
-        folder = settings.data / "cvs"
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{person['id']}-{secrets.token_hex(4)}{Path(cv.filename).suffix.lower()}"
-        path.write_bytes(body)
+        path = save_cv(person["id"], Path(cv.filename).suffix.lower(), body)
         db.execute("UPDATE people SET cv_path = ? WHERE id = ?", (str(path), person["id"]))
         store.log(db, "report_requested", person["id"], target_role)
         db.commit()
@@ -133,6 +138,14 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         if missing:
             raise HTTPException(400, "Missing: " + "; ".join(missing))
         answers["eeo"] = answers["eeo"] or "decline to self-identify"
+        upload = form.get("cv")
+        if not person["cv_path"]:
+            if not isinstance(upload, StarletteUpload) or not upload.filename or Path(upload.filename).suffix.lower() not in CV_TYPES:
+                raise HTTPException(400, "Attach your resume as PDF, DOCX or TXT.")
+            body = await upload.read(MAX_CV_BYTES + 1)
+            if len(body) > MAX_CV_BYTES:
+                raise HTTPException(400, "Resume over 5 MB.")
+            db.execute("UPDATE people SET cv_path = ? WHERE id = ?", (str(save_cv(person["id"], Path(upload.filename).suffix.lower(), body)), person["id"]))
         db.execute(
             "INSERT OR REPLACE INTO intake (person_id, answers, authorized_at, authorization_text, ip) VALUES (?, ?, ?, ?, ?)",
             (person["id"], json.dumps(answers), store.now(), AUTHORIZATION_TEXT.format(brand=settings.brand),
@@ -142,6 +155,75 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         store.log(db, "intake_done", person["id"])
         db.commit()
         return page("intake_done")
+
+    def shortlist_row(token: str):
+        db = conn()
+        row = db.execute("SELECT * FROM shortlists WHERE token = ?", (token,)).fetchone()
+        if row is None:
+            raise HTTPException(404)
+        return db, row
+
+    @app.get("/shortlist/{token}", response_class=HTMLResponse)
+    def shortlist(token: str) -> HTMLResponse:
+        db, row = shortlist_row(token)
+        items = db.execute("SELECT * FROM shortlist_items WHERE shortlist_id = ? ORDER BY score DESC", (row["id"],)).fetchall()
+        deadline = (datetime.fromisoformat(row["created_at"]) + timedelta(hours=settings.auto_approve_hours)).strftime("%b %d, %H:%M UTC")
+        return page("shortlist", items=items, approved=bool(row["approved_at"]), by=row["approved_by"], deadline=deadline)
+
+    @app.post("/shortlist/{token}", response_class=HTMLResponse)
+    async def shortlist_approve(token: str, request: Request) -> HTMLResponse:
+        db, row = shortlist_row(token)
+        if row["approved_at"]:
+            return page("done", heading="Already approved", text="This list was approved already. Applications are going out.")
+        keep = set((await request.form()).getlist("keep"))
+        db.execute("UPDATE shortlist_items SET approved = CASE WHEN job_id IN (%s) THEN 1 ELSE 0 END WHERE shortlist_id = ?"
+                   % ",".join("?" * len(keep)) if keep else "UPDATE shortlist_items SET approved = 0 WHERE shortlist_id = ?",
+                   (*keep, row["id"]))
+        db.execute("UPDATE shortlists SET approved_at = ?, approved_by = 'client' WHERE id = ?", (store.now(), row["id"]))
+        store.log(db, "shortlist_approved", row["person_id"], f"client:{len(keep)}")
+        db.commit()
+        return page("done", heading=f"{len(keep)} jobs approved", text="Applications go out over the next day. You'll see them in your weekly report.")
+
+    def client_by_token(db, token: str):
+        person = store.person_by_token(db, token)
+        if not person or person["kind"] != "client":
+            raise HTTPException(404)
+        return person
+
+    @app.get("/questions/{token}", response_class=HTMLResponse)
+    def questions(token: str) -> HTMLResponse:
+        db = conn()
+        person = client_by_token(db, token)
+        rows = db.execute("SELECT * FROM questions WHERE person_id = ? AND answered_at IS NULL ORDER BY id", (person["id"],)).fetchall()
+        if not rows:
+            return page("done", heading="Nothing to answer", text="There are no questions waiting for you right now.")
+        return page("questions", questions=rows)
+
+    @app.post("/questions/{token}", response_class=HTMLResponse)
+    async def questions_answer(token: str, request: Request) -> HTMLResponse:
+        db = conn()
+        person = client_by_token(db, token)
+        form = await request.form()
+        answered = 0
+        for row in db.execute("SELECT * FROM questions WHERE person_id = ? AND answered_at IS NULL", (person["id"],)).fetchall():
+            text = str(form.get(f"q{row['id']}", "")).strip()[:1000]
+            if text:
+                db.execute("UPDATE questions SET answer = ?, answered_at = ? WHERE id = ?", (text, store.now(), row["id"]))
+                answered += 1
+        db.commit()
+        return page("done", heading="Thanks", text=f"{answered} answer{'s' if answered != 1 else ''} saved. Those applications go out with the next run.")
+
+    @app.get("/interview/{token}", response_class=HTMLResponse)
+    def interview_page(token: str) -> HTMLResponse:
+        client_by_token(conn(), token)
+        return page("interview")
+
+    @app.post("/interview/{token}", response_class=HTMLResponse)
+    def interview_record(token: str, company: str = Form(...)) -> HTMLResponse:
+        db = conn()
+        person = client_by_token(db, token)
+        ledger.interview(settings, db, person, company.strip()[:120])
+        return page("done", heading="Recorded, and congrats", text="Good luck in the interview.")
 
     @app.post("/stripe/webhook")
     async def stripe_webhook(request: Request, stripe_signature: str = Header("")) -> JSONResponse:

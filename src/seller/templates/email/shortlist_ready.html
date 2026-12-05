@@ -1,0 +1,6 @@
+Subject: {{ count }} jobs picked for you this week
+<p>Hi {{ first }},</p>
+<p>We found <b>{{ count }} jobs</b> that score 4 or 5 out of 5 for you. Here are the top few:</p>
+<ul>{% for j in jobs %}<li>{{ j.title }}, {{ j.company }} ({{ j.location }})</li>{% endfor %}</ul>
+<p><a href="{{ shortlist_url }}">Review the full list</a> and untick any you don't want. If we don't hear from you within {{ hours }} hours, we'll apply to the whole list.</p>
+<p>{{ brand }}</p>

@@ -6,21 +6,14 @@ emails, client payments and balances, and weekly social post drafts. It never ap
 
 ## What runs by itself
 
-| Piece | Trigger | What happens |
-| --- | --- | --- |
-| Landing page `/` | A visitor sends a resume | Lead saved, resume stored, confirmation email sent. Follow-ups only if they ticked the consent box. |
-| Lead nurture | Free report emailed | 4 emails over 14 days: how it works, the $79 pilot, what you approve, a last note. Stops if they buy or unsubscribe. |
-| Stripe webhook `/stripe/webhook` | A paid checkout | Package credited by amount ($79 / $199 / $69), referral credits for both sides, welcome email with the intake link, reminders at 48h and 120h until the intake is done. |
-| Intake `/intake/<token>` | A client fills it | Answers saved with the exact authorization text and the time they agreed. EEO defaults to "decline to self-identify". |
-| `seller client sync` | Daily | Confirmed sends copied from each client's `applied.csv` (only "sent and confirmed" counts). Low-balance email at 80% used, win-back sequence when it runs out. |
-| `seller client weekly` | Mondays | Weekly report email per client |
-| `seller client interview` | A client reports one | The first one starts the referral ask |
-| Partner outreach | `seller partner add` | Intro email to a student org, coach or bootcamp contact, one follow-up 5 days later, then stops |
-| `seller content` | Weekly | Next week's LinkedIn and X posts as a CSV to review and queue in Buffer. Pilot numbers appear only once there are 300+ real sends. |
-| `seller tick` | Every 15 minutes | Sends every sequence email that's due |
+Everything from a resume arriving to an application being sent and billed, apart from the steps that a platform's rules or
+money decisions keep with a person. [docs/GUIDE.md](docs/GUIDE.md) has the full table, the setup and your weekly routine,
+which takes about 2 to 3 hours.
 
-Your manual steps: run the applier's search on a lead's CV (in a folder for that lead) and then `seller leads report`, review
-each form before it sends, and post the content drafts after reading them.
+The worker (`seller worker`, every 15 minutes) drives the applier through its headless command (`aihawk-batch`), with
+one folder per person: it builds free reports, sets up client folders from the intake, sends weekly shortlists for
+approval (48 hours without an answer counts as approved), sends approved applications within the balance, and turns
+forms that need a missing answer into one email of questions.
 
 ## Setup
 
@@ -29,7 +22,7 @@ python -m venv .venv && .venv\Scripts\activate      # Windows (source .venv/bin/
 pip install -e .[dev]
 copy .env.example .env                                # then fill it in
 uvicorn seller.web:app --port 8000                    # the site
-pytest                                                # 11 tests
+pytest                                                # 18 tests
 ```
 
 With `RESEND_API_KEY` empty, every email is written to `data/outbox/` instead of sent. Use that to read them all first.

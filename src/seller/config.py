@@ -40,6 +40,16 @@ class Settings:
     links: dict[str, str] = field(default_factory=dict)
     data: Path = Path("data")
     admin_token: str = ""
+    operator_email: str = ""
+    clients_dir: Path = Path("clients")
+    aihawk_batch: str = "aihawk-batch"
+    aihawk_library: str = ""
+    model_env: dict[str, str] = field(default_factory=dict)
+    buffer_key: str = ""
+    buffer_channels: tuple[str, ...] = ()
+    shortlist_size: int = 25
+    auto_approve_hours: int = 48
+    reports_per_run: int = 3
 
     @property
     def db_path(self) -> Path:
@@ -68,6 +78,20 @@ def load(env_file: Path | None = None) -> Settings:
         resend_key=e("RESEND_API_KEY", ""),
         stripe_secret=e("STRIPE_WEBHOOK_SECRET", ""),
         links={name: e(f"STRIPE_LINK_{name.upper()}", "") for name in ("pilot", "standard", "topup")},
-        data=data if data.is_absolute() else PROJECT_ROOT / data,
+        data=_under_root(data),
         admin_token=e("ADMIN_TOKEN", ""),
+        operator_email=e("OPERATOR_EMAIL", ""),
+        clients_dir=_under_root(Path(e("CLIENTS_DIR", "clients"))),
+        aihawk_batch=e("AIHAWK_BATCH", "aihawk-batch"),
+        aihawk_library=e("AIHAWK_LIBRARY", ""),
+        model_env={k: v for k, v in os.environ.items() if k.endswith("_API_KEY") and k not in ("RESEND_API_KEY", "BUFFER_API_KEY")},
+        buffer_key=e("BUFFER_API_KEY", ""),
+        buffer_channels=tuple(c.strip() for c in e("BUFFER_CHANNEL_IDS", "").split(",") if c.strip()),
+        shortlist_size=int(e("SHORTLIST_SIZE", "25")),
+        auto_approve_hours=int(e("AUTO_APPROVE_HOURS", "48")),
+        reports_per_run=int(e("REPORTS_PER_RUN", "3")),
     )
+
+
+def _under_root(path: Path) -> Path:
+    return path if path.is_absolute() else PROJECT_ROOT / path

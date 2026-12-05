@@ -6,5 +6,5 @@ Subject: Your week: {{ sends|length }} applications confirmed
 {% for s in sends %}<tr><td>{{ s.company }}</td><td>{{ s.role }}</td><td>{{ s.sent_at[:10] }}</td></tr>
 {% endfor %}</table>{% else %}<p>No applications were confirmed this week. If that's unexpected, reply and we'll look into it.</p>{% endif %}
 <p>Used {{ used }} of {{ bought }}. {{ remaining }} left.</p>
-<p>Got an interview request? Reply with the company name so we can track it (it also counts toward the make-good).</p>
+<p>Got an interview request? <a href="{{ public_url }}/interview/{{ person.token }}">Tell us here</a> (it counts toward the make-good).</p>
 <p>{{ brand }}</p>
