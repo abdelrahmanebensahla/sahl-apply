@@ -50,8 +50,14 @@ class Settings:
         return not self.resend_key
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
 def load(env_file: Path | None = None) -> Settings:
-    _load_dotenv(env_file or Path(".env"))
+    """Reads .env from the working folder, else from the project folder, so a scheduled task works from anywhere.
+    A relative SELLER_DATA is taken from the project folder for the same reason."""
+    _load_dotenv(env_file or (Path(".env") if Path(".env").is_file() else PROJECT_ROOT / ".env"))
+    data = Path(os.environ.get("SELLER_DATA", "data"))
     e = os.environ.get
     return Settings(
         brand=e("BRAND_NAME", "Sahl Apply"),
@@ -62,6 +68,6 @@ def load(env_file: Path | None = None) -> Settings:
         resend_key=e("RESEND_API_KEY", ""),
         stripe_secret=e("STRIPE_WEBHOOK_SECRET", ""),
         links={name: e(f"STRIPE_LINK_{name.upper()}", "") for name in ("pilot", "standard", "topup")},
-        data=Path(e("SELLER_DATA", "data")),
+        data=data if data.is_absolute() else PROJECT_ROOT / data,
         admin_token=e("ADMIN_TOKEN", ""),
     )

@@ -71,4 +71,4 @@ Keep client folders and `SELLER_DATA` on an encrypted drive, not under OneDrive.
 - No social post contains a number the database doesn't hold.
 - Nothing here touches LinkedIn: no DMs, connection requests or scraping. LinkedIn's User Agreement §8.2 bans automating them, and your account is the main sales channel.
 
-See [docs/outreach.md](docs/outreach.md) for the outreach plan.
+Start with [docs/GUIDE.md](docs/GUIDE.md) for setup and the daily routine. See [docs/outreach.md](docs/outreach.md) for the outreach plan.
