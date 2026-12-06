@@ -11,7 +11,7 @@ import click
 
 import csv
 
-from seller import buffer, config, content, digest, emailer, engage, ledger, pilot, prospects, report, sequences, worker
+from seller import buffer, config, content, digest, emailer, engage, ledger, pilot, prospects, report, sequences, tally, worker
 from seller.runner import Batch, BatchError
 from seller import db as store
 
@@ -313,22 +313,46 @@ def pilot_offer(email: str) -> None:
     click.echo(f"form and payment links sent to {email}")
 
 
+@pilot_group.command("form")
+def pilot_form() -> None:
+    """Print the Tally form to build, question by question (docs/tally-form.md)."""
+    settings, _ = _ctx()
+    click.echo(tally.markdown(settings.brand), nl=False)
+
+
 @pilot_group.command("apply")
 @click.argument("email")
-@click.argument("resume", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.option("--goals", required=True, help="The roles they want, from the form.")
-@click.option("--places", default="", help="Places, comma separated, from the form.")
-@click.option("--count", default=50, show_default=True, help="Applications they paid for.")
-@click.option("--answer", "answers", multiple=True, help="name=value from the form, e.g. work_authorization=US citizen. Repeat it.")
-@click.option("--skip", default="", help="Companies to leave out, comma separated.")
+@click.argument("resume", required=False, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--tally", "tally_csv", type=click.Path(exists=True, dir_okay=False, path_type=Path), default=None,
+              help="The Tally CSV export: goals, places, plan, skips and every answer are read from their submission.")
+@click.option("--goals", default="", help="The roles they want (read from --tally when given).")
+@click.option("--places", default="", help="Places, comma separated (read from --tally when given).")
+@click.option("--count", default=0, help="Applications they paid for (read from --tally, else 50).")
+@click.option("--answer", "answers", multiple=True, help="name=value, e.g. work_authorization=US citizen. Repeat it. Adds to --tally.")
+@click.option("--skip", default="", help="Companies to leave out, comma separated. Adds to --tally.")
 @click.option("--summary/--no-summary", default=True, help="Email them the summary when done (default).")
-def pilot_apply(email: str, resume: Path, goals: str, places: str, count: int, answers: tuple[str, ...], skip: str, summary: bool) -> None:
-    """A paid client: set up, search, apply to the best-fitting jobs up to --count, and email the summary. Takes hours."""
+def pilot_apply(email: str, resume: Path | None, tally_csv: Path | None, goals: str, places: str, count: int,
+                answers: tuple[str, ...], skip: str, summary: bool) -> None:
+    """A paid client: set up, search, apply to the best-fitting jobs, and email the summary. Takes hours.
+
+    Usual use: seller pilot apply ana@gmail.com --tally Downloads\\submissions.csv"""
     settings, conn = _pilot_ctx()
+    pairs, skips = list(answers), [s for s in skip.split(",") if s.strip()]
     try:
-        done = pilot.apply_for(settings, conn, Batch(settings), email, resume.resolve(), goals, places, count, list(answers), skip.split(","))
-    except BatchError as error:
+        if tally_csv:
+            intake = tally.read(tally_csv, email)
+            goals, places = goals or intake.goals, places or intake.places
+            count = count or intake.count
+            pairs, skips = intake.answers + pairs, intake.skip + skips
+            if intake.name and store.person(conn, email) is None:
+                store.upsert_person(conn, email, name=intake.name, source="reply")
+            resume = resume or tally.download_resume(intake, settings.clients_dir / "resumes")
+        if not resume or not goals:
+            raise click.ClickException("give RESUME and --goals, or --tally with their submission")
+        done = pilot.apply_for(settings, conn, Batch(settings), email, resume.resolve(), goals, places, count or 50, pairs, skips)
+    except (BatchError, ValueError) as error:
         raise click.ClickException(str(error)) from error
+    count = count or 50
     click.echo(f"{done['picked']} jobs tried, {done['sent']} confirmed sent in total. Folder: {done['home']}")
     for line in done["stopped"]:
         click.echo(f"  not sent: {line}")

@@ -16,9 +16,9 @@ HN prospect  ->  one email from your Gmail  ->  they reply  ->  you send the for
 (Google Account, Security, App passwords). Gmail's own policy says not to use it for "unsolicited commercial mail", so
 this account can be suspended; that's why it's a separate one. Ten personal emails a day keeps the risk low.
 
-**2. A form.** Make a free [Tally](https://tally.so) form (it takes file uploads without making people sign in) with:
-name, email, resume upload, roles wanted, places, companies to skip, work authorization, needs sponsorship, earliest
-start date, salary floor, phone, LinkedIn URL. Tally emails you each answer.
+**2. The form.** Build it in [Tally](https://tally.so) (free, takes resume uploads without a sign-in) exactly as
+[tally-form.md](tally-form.md) lists it: 31 questions, about 20 minutes to build. Keep the question titles as written:
+the command that applies reads Tally's CSV export by title. Turn on email notifications for new submissions.
 
 **3. Two Stripe Payment Links.** In the Stripe dashboard: one at $79 ("50 applications"), one at $199 ("150
 applications"). Stripe emails you each payment.
@@ -70,18 +70,20 @@ schtasks /Create /TN "sahl pilot" /SC DAILY /ST 09:00 /TR "`"C:\path\to\sahl-app
 | Later, to send an update | Email the summary again | `seller pilot summary their@email.com D:\clients\00012-ana\.aihawk --bought 50` |
 | Any time | See where everyone stands | `seller pilot list` |
 
-Applying for a client, with the answers from their form:
+Applying for a client: in Tally, open Submissions and export CSV. Then:
 
 ```powershell
-seller pilot apply ana@gmail.com D:\clients\resumes\ana.pdf --goals "Data analyst, BI analyst" --places "New York, Remote" `
-  --count 50 --skip "Acme,Initech" --answer "work_authorization=US citizen" --answer "needs_sponsorship=No" `
-  --answer "earliest_start_date=Immediately" --answer "salary_expectation_minimum_usd=70000" --answer "phone=555-0100"
+seller pilot apply ana@gmail.com --tally $HOME\Downloads\submissions.csv
 ```
+
+It reads their plan, roles, places, companies to skip and every answer from their row. If Tally asks for a login to
+download the resume, download it from the submission yourself and add the path:
+`seller pilot apply ana@gmail.com D:\clients\resumes\ana.pdf --tally $HOME\Downloads\submissions.csv`.
 
 It picks the best-fitting jobs (4 or 5 out of 5, one per company, nothing with a hard blocker), tailors the resume for
 each and sends them. Nothing is guessed: a form asking something the client didn't answer is not sent and is listed
-as "not sent" with the question. Email the client, add their answer with another `--answer`, and run the same
-command again later. It skips what was already sent and tops up to `--count`.
+as "not sent" with the question. Email the client, add their answer with `--answer "name=value"`, and run the
+same command again later. It skips what was already sent and tops up to `--count`.
 
 ## What the pilot leaves out on purpose
 
@@ -135,7 +137,7 @@ git clone https://github.com/abdelrahmanebensahla/sahl-apply
 cd sahl-apply
 python -m venv .venv; .venv\Scripts\Activate.ps1
 pip install -e .[dev]
-pytest                      # 32 passed
+pytest                      # 36 passed
 copy .env.example .env; notepad .env
 ```
 
